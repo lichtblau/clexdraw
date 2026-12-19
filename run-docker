@@ -1,0 +1,17 @@
+#!/bin/bash -e
+auth_dir=$(mktemp -d)
+trap 'rm -f "$auth_dir/Xauthority"; rmdir "$auth_dir"' EXIT
+ 
+: > "$auth_dir/Xauthority"
+xauth nlist "$DISPLAY" | sed 's/^..../ffff/' |
+  xauth -f "$auth_dir/Xauthority" nmerge -
+test -s "$auth_dir/Xauthority"
+chmod 644 "$auth_dir/Xauthority"
+ 
+docker run --rm \
+  -e DISPLAY \
+  -e XAUTHORITY=/tmp/clexdraw.Xauthority \
+  -v /tmp/.X11-unix:/tmp/.X11-unix:ro \
+  -v "$auth_dir/Xauthority:/tmp/clexdraw.Xauthority:ro" \
+  clexdraw \
+  "$@"

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/main/.schema/devbox.schema.json",
+  "packages": [
+    "github:NixOS/nixpkgs/901c54c08bdc20e00c2b3c73716b97497b1b3c74#sbcl",
+    "github:NixOS/nixpkgs/901c54c08bdc20e00c2b3c73716b97497b1b3c74#gcc",
+    "github:NixOS/nixpkgs/901c54c08bdc20e00c2b3c73716b97497b1b3c74#gnumake",
+    "github:NixOS/nixpkgs/901c54c08bdc20e00c2b3c73716b97497b1b3c74#cairo.out",
+    "github:NixOS/nixpkgs/901c54c08bdc20e00c2b3c73716b97497b1b3c74#fontconfig^out,lib",
+    "github:NixOS/nixpkgs/901c54c08bdc20e00c2b3c73716b97497b1b3c74#libx11.out",
+    "github:NixOS/nixpkgs/901c54c08bdc20e00c2b3c73716b97497b1b3c74#libxft.out",
+    "github:NixOS/nixpkgs/901c54c08bdc20e00c2b3c73716b97497b1b3c74#libglvnd.out"
+  ],
+  "shell": {
+    "init_hook": [
+      "unset SBCL_HOME",
+      "export LD_LIBRARY_PATH=\"$DEVBOX_PACKAGES_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\""
+    ],
+    "scripts": {
+      "build": "sbcl --non-interactive --load scripts/bootstrap.lisp --eval '(clexdraw.bootstrap:load-clexdraw)'",
+      "dump": "sbcl --script scripts/dump-clexdraw.lisp"
+    }
+  }
+}

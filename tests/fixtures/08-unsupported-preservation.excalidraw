@@ -1,0 +1,154 @@
+{
+  "type": "excalidraw",
+  "version": 2,
+  "source": "https://excalidraw.com",
+  "elements": [
+    {
+      "id": "unsupported-embeddable",
+      "type": "embeddable",
+      "x": 40,
+      "y": 100,
+      "width": 260,
+      "height": 150,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "#f1f3f5",
+      "fillStyle": "hachure",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "index": "a0",
+      "seed": 54319571,
+      "version": 1,
+      "versionNonce": 891155161,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1700000000000,
+      "created": 1700000000000,
+      "link": "https://example.com",
+      "locked": false,
+      "customData": {
+        "preserveNull": null,
+        "preserveTrue": true,
+        "preserveFalse": false,
+        "emptyObject": {}
+      }
+    },
+    {
+      "id": "unsupported-future-widget",
+      "type": "future-widget",
+      "x": 350,
+      "y": 100,
+      "width": 220,
+      "height": 150,
+      "angle": 0,
+      "strokeColor": "#7048e8",
+      "backgroundColor": "#e5dbff",
+      "fillStyle": "hachure",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": null,
+      "index": "a1",
+      "seed": 1915999774,
+      "version": 1,
+      "versionNonce": 1833804880,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1700000000000,
+      "created": 1700000000000,
+      "link": null,
+      "locked": false,
+      "futurePayload": {
+        "nullable": null,
+        "enabled": true,
+        "disabled": false,
+        "empty": {},
+        "list": [
+          null,
+          true,
+          false,
+          {}
+        ]
+      }
+    },
+    {
+      "id": "preservation-known-rectangle",
+      "type": "rectangle",
+      "x": 40,
+      "y": 320,
+      "width": 530,
+      "height": 90,
+      "angle": 0,
+      "strokeColor": "#5f3dc4",
+      "backgroundColor": "#f3f0ff",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "index": "a2",
+      "seed": 1648667102,
+      "version": 1,
+      "versionNonce": 1892781576,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1700000000000,
+      "created": 1700000000000,
+      "link": null,
+      "locked": false,
+      "customData": {
+        "nullable": null,
+        "keepTrue": true,
+        "keepFalse": false,
+        "emptyObject": {},
+        "emptyArray": [],
+        "nested": {
+          "nothing": null,
+          "empty": {}
+        }
+      },
+      "futureElementField": {
+        "owner": "phase-II",
+        "empty": {}
+      },
+      "futureBoolean": false,
+      "futureNull": null
+    }
+  ],
+  "appState": {
+    "viewBackgroundColor": "#ffffff",
+    "gridSize": null,
+    "futureViewport": null,
+    "futureFlags": {
+      "enabled": true,
+      "disabled": false,
+      "empty": {}
+    }
+  },
+  "files": {},
+  "futureSceneMetadata": {
+    "nullable": null,
+    "enabled": true,
+    "disabled": false,
+    "empty": {},
+    "items": [
+      null,
+      true,
+      false,
+      {}
+    ]
+  }
+}

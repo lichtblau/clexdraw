@@ -1,0 +1,33 @@
+{
+  "lockfile_version": "1",
+  "packages": {
+    "github:NixOS/nixpkgs/901c54c08bdc20e00c2b3c73716b97497b1b3c74#cairo.out": {
+      "resolved": "github:NixOS/nixpkgs/901c54c08bdc20e00c2b3c73716b97497b1b3c74#cairo.out"
+    },
+    "github:NixOS/nixpkgs/901c54c08bdc20e00c2b3c73716b97497b1b3c74#fontconfig^out,lib": {
+      "resolved": "github:NixOS/nixpkgs/901c54c08bdc20e00c2b3c73716b97497b1b3c74#fontconfig^lib,out"
+    },
+    "github:NixOS/nixpkgs/901c54c08bdc20e00c2b3c73716b97497b1b3c74#gcc": {
+      "resolved": "github:NixOS/nixpkgs/901c54c08bdc20e00c2b3c73716b97497b1b3c74#gcc"
+    },
+    "github:NixOS/nixpkgs/901c54c08bdc20e00c2b3c73716b97497b1b3c74#gnumake": {
+      "resolved": "github:NixOS/nixpkgs/901c54c08bdc20e00c2b3c73716b97497b1b3c74#gnumake"
+    },
+    "github:NixOS/nixpkgs/901c54c08bdc20e00c2b3c73716b97497b1b3c74#libglvnd.out": {
+      "resolved": "github:NixOS/nixpkgs/901c54c08bdc20e00c2b3c73716b97497b1b3c74#libglvnd.out"
+    },
+    "github:NixOS/nixpkgs/901c54c08bdc20e00c2b3c73716b97497b1b3c74#libx11.out": {
+      "resolved": "github:NixOS/nixpkgs/901c54c08bdc20e00c2b3c73716b97497b1b3c74#libx11.out"
+    },
+    "github:NixOS/nixpkgs/901c54c08bdc20e00c2b3c73716b97497b1b3c74#libxft.out": {
+      "resolved": "github:NixOS/nixpkgs/901c54c08bdc20e00c2b3c73716b97497b1b3c74#libxft.out"
+    },
+    "github:NixOS/nixpkgs/901c54c08bdc20e00c2b3c73716b97497b1b3c74#sbcl": {
+      "resolved": "github:NixOS/nixpkgs/901c54c08bdc20e00c2b3c73716b97497b1b3c74#sbcl"
+    },
+    "github:NixOS/nixpkgs/nixpkgs-unstable": {
+      "last_modified": "2026-12-17T07:46:21Z",
+      "resolved": "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575?lastModified=1797493581"
+    }
+  }
+}

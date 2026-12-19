@@ -1,0 +1,249 @@
+{
+  "type": "excalidraw",
+  "version": 2,
+  "source": "https://excalidraw.com",
+  "elements": [
+    {
+      "id": "freehand-title",
+      "type": "text",
+      "x": 50,
+      "y": 30,
+      "width": 240,
+      "height": 30,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "hachure",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [
+        "group-card"
+      ],
+      "frameId": null,
+      "roundness": null,
+      "index": "a0",
+      "seed": 1424242518,
+      "version": 1,
+      "versionNonce": 1872313632,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1700000000000,
+      "created": 1700000000000,
+      "link": null,
+      "locked": false,
+      "fontSize": 24,
+      "baseFontSize": null,
+      "fontFamily": 5,
+      "text": "Grouped freehand strokes",
+      "originalText": "Grouped freehand strokes",
+      "textAlign": "left",
+      "verticalAlign": "top",
+      "containerId": null,
+      "autoResize": true,
+      "lineHeight": 1.25,
+      "labelPosition": null
+    },
+    {
+      "id": "freehand-card",
+      "type": "rectangle",
+      "x": 40,
+      "y": 75,
+      "width": 370,
+      "height": 250,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "#f8f9fa",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "group-card"
+      ],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "index": "a1",
+      "seed": 1383457182,
+      "version": 1,
+      "versionNonce": 196517860,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1700000000000,
+      "created": 1700000000000,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "freehand-wave",
+      "type": "freedraw",
+      "x": 80,
+      "y": 115,
+      "width": 240,
+      "height": 70,
+      "angle": 0,
+      "strokeColor": "#1971c2",
+      "backgroundColor": "transparent",
+      "fillStyle": "hachure",
+      "strokeWidth": 3,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "group-strokes",
+        "group-card"
+      ],
+      "frameId": null,
+      "roundness": null,
+      "index": "a2",
+      "seed": 2113102913,
+      "version": 1,
+      "versionNonce": 1873496287,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1700000000000,
+      "created": 1700000000000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          20
+        ],
+        [
+          30,
+          0
+        ],
+        [
+          60,
+          45
+        ],
+        [
+          90,
+          10
+        ],
+        [
+          120,
+          60
+        ],
+        [
+          150,
+          25
+        ],
+        [
+          180,
+          70
+        ],
+        [
+          210,
+          35
+        ],
+        [
+          240,
+          55
+        ]
+      ],
+      "pressures": [],
+      "simulatePressure": true,
+      "strokeOptions": {
+        "variability": "variable",
+        "streamline": 0.25
+      }
+    },
+    {
+      "id": "freehand-signature",
+      "type": "freedraw",
+      "x": 95,
+      "y": 235,
+      "width": 225,
+      "height": 45,
+      "angle": 0,
+      "strokeColor": "#c2255c",
+      "backgroundColor": "transparent",
+      "fillStyle": "hachure",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [
+        "group-strokes",
+        "group-card"
+      ],
+      "frameId": null,
+      "roundness": null,
+      "index": "a3",
+      "seed": 142608938,
+      "version": 1,
+      "versionNonce": 1218202876,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1700000000000,
+      "created": 1700000000000,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          35
+        ],
+        [
+          25,
+          5
+        ],
+        [
+          45,
+          40
+        ],
+        [
+          70,
+          0
+        ],
+        [
+          90,
+          35
+        ],
+        [
+          120,
+          15
+        ],
+        [
+          150,
+          45
+        ],
+        [
+          180,
+          20
+        ],
+        [
+          225,
+          25
+        ]
+      ],
+      "pressures": [
+        0.5,
+        0.7,
+        0.4,
+        0.8,
+        0.5,
+        0.65,
+        0.45,
+        0.75,
+        0.5
+      ],
+      "simulatePressure": false,
+      "strokeOptions": {
+        "variability": "constant",
+        "streamline": 0.4
+      }
+    }
+  ],
+  "appState": {
+    "viewBackgroundColor": "#ffffff",
+    "gridSize": null
+  },
+  "files": {}
+}
