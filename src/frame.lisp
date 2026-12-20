@@ -28,6 +28,8 @@
 (defparameter +inspector-property-specs+
   `(("Stroke" "strokeColor" ("text" ,@+inspector-line-types+) :color
      ("#1e1e1e" "#e03131" "#2f9e44" "#1971c2" "#f08c00"))
+    ("Font size" "fontSize" ("text") :segments
+     (("S" . 16) ("M" . 20) ("L" . 28)))
     ("Background" "backgroundColor" ,+inspector-shapes+ :color
      ("transparent" "#ffdeeb" "#e6fcf5" "#a5d8ff" "#ffec99"))
     ("Fill pattern" "fillStyle" ,+inspector-shapes+ :segments
@@ -772,9 +774,14 @@
               (scene-color "#1e1e1e")))
       value))
 
+(defun inspector-property-default (row)
+  (let ((key (inspector-row-key row)))
+    (or (cdr (assoc key +default-canvas-style+ :test #'string=))
+        (when (string= key "fontSize") 20))))
+
 (defun inspector-element-value (row element)
   (let* ((key (inspector-row-key row))
-         (default (cdr (assoc key +default-canvas-style+ :test #'string=)))
+         (default (inspector-property-default row))
          (value (clexdraw.core:element-property element key default)))
     (inspector-style-value
      row
@@ -792,8 +799,8 @@
 
 (defun inspector-default-value (pane row)
   (inspector-style-value
-   row (cdr (or (assoc (inspector-row-key row) (canvas-current-style pane) :test #'string=)
-                (assoc (inspector-row-key row) +default-canvas-style+ :test #'string=)))))
+   row (or (cdr (assoc (inspector-row-key row) (canvas-current-style pane) :test #'string=))
+           (inspector-property-default row))))
 
 (defun inspector-color-string (value)
   (if (eq value :transparent)
