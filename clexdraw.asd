@@ -5,6 +5,7 @@
   :components ((:file "core-package")
                (:file "document")
                (:file "geometry")
+               (:file "binding")
                (:file "editing")
                (:file "history")))
 

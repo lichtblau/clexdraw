@@ -17,6 +17,8 @@
            #:json-get #:json-null-p #:json-true-p #:json-false-p
            #:document-bounds #:element-bounds #:element-hit-test-p
            #:element-absolute-points #:rotate-point #:point-segment-distance
+           #:binding-snap #:binding-snap-x #:binding-snap-y #:binding-snap-element
+           #:binding-snap-kind #:binding-snap-midpoints #:snap-binding-point
            #:make-blank-document #:serialize-document #:write-document
            #:document-with-pathname #:expand-selection #:marquee-selection
            #:bound-label #:move-elements #:resize-element #:rotate-element

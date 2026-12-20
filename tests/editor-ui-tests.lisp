@@ -179,6 +179,77 @@
       (assert-close 90 (aref (aref points 1) 1))))
   t)
 
+(defun test-endpoint-snapping-guides ()
+  (let* ((frame (make-test-frame
+                 (scene-source
+                  "[{\"id\":\"target\",\"type\":\"rectangle\",\"x\":200,\"y\":0,\"width\":100,\"height\":100,\"strokeWidth\":2},{\"id\":\"arrow\",\"type\":\"arrow\",\"x\":0,\"y\":50,\"width\":180,\"height\":0,\"points\":[[0,0],[180,0]],\"roughness\":0}]")))
+         (pane (clexdraw::drawing-surface frame)))
+    (set-test-canvas-view pane)
+    (clexdraw::set-canvas-selection pane '("arrow"))
+    (labels ((endpoint (document)
+               (let ((points (clexdraw.core:element-absolute-points
+                              (clexdraw.core:document-element document "arrow"))))
+                 (aref points (1- (length points)))))
+             (snap ()
+               (let ((gesture (clexdraw::canvas-gesture pane)))
+                 (and gesture (clexdraw::canvas-gesture-snap gesture)))))
+      (canvas-press pane 180 50)
+      (canvas-drag pane 185 20)
+      (assert (eq :border (clexdraw.core:binding-snap-kind (snap))))
+      (assert (= 4 (length (clexdraw.core:binding-snap-midpoints (snap)))))
+      (assert (= 200 (aref (endpoint (clexdraw::canvas-document pane)) 0)))
+      (assert (= 180 (aref (endpoint (cluim:frame-document frame)) 0)))
+      (clexdraw::draw-clexdraw
+       pane (cluim:make-recording-medium :metrics (make-instance 'stub-metrics-medium))
+       cluim:+everywhere+)
+      (canvas-release pane 185 20)
+      (assert (= 200 (aref (endpoint (cluim:frame-document frame)) 0)))
+      (assert (= 20 (aref (endpoint (cluim:frame-document frame)) 1)))
+      (assert (equal "target"
+                     (clexdraw.core:json-get
+                      (clexdraw.core:element-end-binding
+                       (clexdraw.core:document-element (cluim:frame-document frame) "arrow"))
+                      "elementId")))
+      (canvas-press pane 200 20)
+      (canvas-drag pane 186 50)
+      (assert (eq :midpoint (clexdraw.core:binding-snap-kind (snap))))
+      (assert (= 200 (aref (endpoint (clexdraw::canvas-document pane)) 0)))
+      (canvas-release pane 186 50)
+      (assert (= 50 (aref (endpoint (cluim:frame-document frame)) 1)))
+      (let ((fixed (clexdraw.core:json-get
+                    (clexdraw.core:element-end-binding
+                     (clexdraw.core:document-element (cluim:frame-document frame) "arrow"))
+                    "fixedPoint")))
+        (assert-close 0 (aref fixed 0))
+        (assert-close 1/2 (aref fixed 1)))
+      (canvas-press pane 200 50)
+      (canvas-drag pane 400 300)
+      (assert (null (snap)))
+      (canvas-release pane 400 300)
+      (assert (= 400 (aref (endpoint (cluim:frame-document frame)) 0)))
+      (assert (null (clexdraw.core:element-end-binding
+                     (clexdraw.core:document-element (cluim:frame-document frame) "arrow"))))))
+  (let* ((frame (make-test-frame
+                 (scene-source
+                  "[{\"id\":\"target\",\"type\":\"rectangle\",\"x\":200,\"y\":0,\"width\":100,\"height\":100}]")))
+         (pane (clexdraw::drawing-surface frame)))
+    (set-test-canvas-view pane)
+    (clexdraw::set-frame-tool frame :arrow)
+    (canvas-press pane 0 50)
+    (canvas-drag pane 185 50)
+    (assert (eq :midpoint
+                (clexdraw.core:binding-snap-kind
+                 (clexdraw::canvas-gesture-snap (clexdraw::canvas-gesture pane)))))
+    (assert (= 200 (clexdraw::canvas-gesture-current-x (clexdraw::canvas-gesture pane))))
+    (canvas-release pane 185 50)
+    (let* ((id (first (clexdraw::canvas-selected-ids pane)))
+           (arrow (clexdraw.core:document-element (cluim:frame-document frame) id))
+           (points (clexdraw.core:element-absolute-points arrow)))
+      (assert (= 200 (aref (aref points 1) 0)))
+      (assert (equal "target"
+                     (clexdraw.core:json-get (clexdraw.core:element-end-binding arrow) "elementId")))))
+  t)
+
 (defun test-creation-tools-style-and-clipboard-commands ()
   (let* ((frame (make-test-frame))
          (pane (clexdraw::drawing-surface frame))
@@ -884,6 +955,7 @@
 (defun run-editor-ui-tests ()
   (test-gesture-cancel-commit-and-handles)
   (test-linear-waypoint-and-midpoint-editing)
+  (test-endpoint-snapping-guides)
   (test-creation-tools-style-and-clipboard-commands)
   (test-file-lifecycle-and-unsaved-prompts)
   (test-marquee-and-rotation-gesture)

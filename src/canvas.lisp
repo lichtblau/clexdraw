@@ -5,7 +5,7 @@
 
 (defstruct (canvas-gesture (:constructor %make-canvas-gesture))
   kind start-x start-y current-x current-y element-id handle original-document document
-  selected-ids points moved target-id start-target shift button)
+  selected-ids points moved target-id start-target shift button snap)
 
 (defparameter +default-canvas-style+
   '(("strokeColor" . "#1e1e1e")
@@ -357,11 +357,27 @@
         (x2 (canvas-gesture-current-x gesture)) (y2 (canvas-gesture-current-y gesture)))
     (values (min x1 x2) (min y1 y2) (max x1 x2) (max y1 y2))))
 
+(defun draw-binding-snap-overlay (pane medium snap)
+  (when snap
+    (let* ((element (clexdraw.core:binding-snap-element snap))
+           (ellipse-p (string= (clexdraw.core:element-type element) "ellipse"))
+           (color (canvas-selection-color))
+           (radius (/ 4 (canvas-zoom pane))))
+      (with-drawing-options (medium :pen (make-pen :width (/ 2 (canvas-zoom pane))))
+        (draw-shape-outline medium element (unless ellipse-p (shape-outline element)) color))
+      (dolist (midpoint (clexdraw.core:binding-snap-midpoints snap))
+        (draw-circle medium (aref midpoint 0) (aref midpoint 1) radius
+                     :color (scene-color "#5145cd" 35) :filled t))
+      (when (eq (clexdraw.core:binding-snap-kind snap) :midpoint)
+        (draw-circle medium (clexdraw.core:binding-snap-x snap)
+                     (clexdraw.core:binding-snap-y snap) radius :color color :filled t)))))
+
 (defun draw-gesture-overlay (pane medium)
   (let ((gesture (canvas-gesture pane)))
     (when gesture
       (let ((kind (canvas-gesture-kind gesture))
             (color (canvas-selection-color)))
+        (draw-binding-snap-overlay pane medium (canvas-gesture-snap gesture))
         (case kind
           ((:marquee :rectangle :frame :magicframe)
            (multiple-value-bind (left top right bottom) (gesture-rectangle gesture)
@@ -537,6 +553,20 @@
                               (canvas-gesture-element-id gesture)))
            (clexdraw.core:element-id target)))))
 
+(defun snap-canvas-gesture-point (pane gesture x y)
+  (let ((snap (clexdraw.core:snap-binding-point
+               (canvas-document pane) x y :zoom (canvas-zoom pane)
+               :exclude-id (canvas-gesture-element-id gesture))))
+    (setf (canvas-gesture-snap gesture) snap
+          (canvas-gesture-target-id gesture)
+          (and snap (clexdraw.core:element-id (clexdraw.core:binding-snap-element snap))))
+    (values snap
+            (if snap (clexdraw.core:binding-snap-x snap) x)
+            (if snap (clexdraw.core:binding-snap-y snap) y))))
+
+(defun canvas-gesture-snap-mode (snap)
+  (if (and snap (eq (clexdraw.core:binding-snap-kind snap) :inside)) "inside" "orbit"))
+
 (defun update-canvas-gesture (pane x y &key shift)
   (let ((gesture (canvas-gesture pane)))
     (when gesture
@@ -582,12 +612,14 @@
                     :snap shift :reference-angle reference-angle)))
            (preview-canvas-document pane (canvas-gesture-document gesture)))
           (:endpoint
-           (setf (canvas-gesture-target-id gesture) (gesture-target-id pane gesture)
-                 (canvas-gesture-document gesture)
-                 (clexdraw.core:adjust-linear-endpoint
-                  (canvas-gesture-original-document gesture)
-                  (canvas-gesture-element-id gesture) (canvas-gesture-handle gesture)
-                  scene-x scene-y :target-id (canvas-gesture-target-id gesture)))
+           (multiple-value-bind (snap snapped-x snapped-y)
+               (snap-canvas-gesture-point pane gesture scene-x scene-y)
+             (setf (canvas-gesture-document gesture)
+                   (clexdraw.core:adjust-linear-endpoint
+                    (canvas-gesture-original-document gesture)
+                    (canvas-gesture-element-id gesture) (canvas-gesture-handle gesture)
+                    snapped-x snapped-y :target-id (canvas-gesture-target-id gesture)
+                    :mode (canvas-gesture-snap-mode snap))))
            (preview-canvas-document pane (canvas-gesture-document gesture)))
           (:point
            (setf (canvas-gesture-document gesture)
@@ -606,6 +638,13 @@
                    (clexdraw.core:adjust-linear-point
                     inserted (canvas-gesture-element-id gesture) index scene-x scene-y)))
            (preview-canvas-document pane (canvas-gesture-document gesture)))
+          (:arrow
+           (multiple-value-bind (snap snapped-x snapped-y)
+               (snap-canvas-gesture-point pane gesture scene-x scene-y)
+             (when snap
+               (setf (canvas-gesture-current-x gesture) snapped-x
+                     (canvas-gesture-current-y gesture) snapped-y)))
+           (repaint pane))
           (:freedraw
            (let ((point (vector scene-x scene-y)))
              (unless (and (canvas-gesture-points gesture)
@@ -687,7 +726,9 @@
           (canvas-gesture-start-x gesture) (canvas-gesture-start-y gesture)
           (canvas-gesture-current-x gesture) (canvas-gesture-current-y gesture)
           :start-target (canvas-gesture-start-target gesture)
-          :end-target (gesture-target-id pane gesture)))
+          :end-target (if (eq kind :arrow)
+                          (canvas-gesture-target-id gesture)
+                          (gesture-target-id pane gesture))))
         (:freedraw
          (create-frame-freedraw frame (reverse (canvas-gesture-points gesture)))))
       t)))

@@ -281,6 +281,78 @@
                 (clexdraw.core:document-element adjusted "arrow")) "futureBinding") "kept"))))
   t)
 
+(defun test-binding-snapping ()
+  (let ((document
+          (clexdraw.core:parse-document
+           (scene-source
+            "[{\"id\":\"target\",\"type\":\"rectangle\",\"x\":200,\"y\":0,\"width\":100,\"height\":100,\"strokeWidth\":2},{\"id\":\"arrow\",\"type\":\"arrow\",\"x\":0,\"y\":50,\"width\":180,\"height\":0,\"points\":[[0,0],[180,0]]}]"))))
+    (let ((snap (clexdraw.core:snap-binding-point document 185 20)))
+      (assert snap)
+      (assert (eq :border (clexdraw.core:binding-snap-kind snap)))
+      (assert (= 200 (clexdraw.core:binding-snap-x snap)))
+      (assert (= 20 (clexdraw.core:binding-snap-y snap)))
+      (assert (= 4 (length (clexdraw.core:binding-snap-midpoints snap)))))
+    (let ((snap (clexdraw.core:snap-binding-point document 186 50)))
+      (assert (eq :midpoint (clexdraw.core:binding-snap-kind snap)))
+      (assert (= 200 (clexdraw.core:binding-snap-x snap)))
+      (assert (= 50 (clexdraw.core:binding-snap-y snap))))
+    (let ((snap (clexdraw.core:snap-binding-point document 250 80)))
+      (assert (eq :inside (clexdraw.core:binding-snap-kind snap)))
+      (assert (= 250 (clexdraw.core:binding-snap-x snap)))
+      (assert (= 80 (clexdraw.core:binding-snap-y snap))))
+    (assert (null (clexdraw.core:snap-binding-point document 150 50)))
+    (assert (null (clexdraw.core:snap-binding-point document 180 20)))
+    (assert (eq :border
+                (clexdraw.core:binding-snap-kind
+                 (clexdraw.core:snap-binding-point document 180 20 :zoom 1/2))))
+    (let* ((snap (clexdraw.core:snap-binding-point document 186 50))
+           (adjusted (clexdraw.core:adjust-linear-endpoint
+                      document "arrow" :end
+                      (clexdraw.core:binding-snap-x snap) (clexdraw.core:binding-snap-y snap)
+                      :target-id "target" :mode "orbit"))
+           (binding (clexdraw.core:element-end-binding
+                     (clexdraw.core:document-element adjusted "arrow"))))
+      (assert (equal "target" (clexdraw.core:json-get binding "elementId")))
+      (assert (equal "orbit" (clexdraw.core:json-get binding "mode")))
+      (assert-close 0 (aref (clexdraw.core:json-get binding "fixedPoint") 0))
+      (assert-close 1/2 (aref (clexdraw.core:json-get binding "fixedPoint") 1))))
+  (let* ((document
+           (clexdraw.core:parse-document
+            (scene-source
+             "[{\"id\":\"target\",\"type\":\"rectangle\",\"x\":200,\"y\":0,\"width\":100,\"height\":100,\"angle\":1.5707963267948966},{\"id\":\"arrow\",\"type\":\"arrow\",\"x\":0,\"y\":0,\"width\":100,\"height\":0,\"points\":[[0,0],[100,0]]}]")))
+         (snap (clexdraw.core:snap-binding-point document 250 -10)))
+    (assert snap)
+    (assert (eq :midpoint (clexdraw.core:binding-snap-kind snap)))
+    (assert-close 250 (clexdraw.core:binding-snap-x snap))
+    (assert-close 0 (clexdraw.core:binding-snap-y snap))
+    (let* ((adjusted (clexdraw.core:adjust-linear-endpoint
+                      document "arrow" :end
+                      (clexdraw.core:binding-snap-x snap) (clexdraw.core:binding-snap-y snap)
+                      :target-id "target"))
+           (fixed (clexdraw.core:json-get
+                   (clexdraw.core:element-end-binding
+                    (clexdraw.core:document-element adjusted "arrow")) "fixedPoint")))
+      (assert-close 0 (aref fixed 0))
+      (assert-close 1/2 (aref fixed 1))))
+  (dolist (case (list (list "diamond" 285 15 275 25)
+                      (list "ellipse" 315 50 300 50)))
+    (destructuring-bind (type pointer-x pointer-y expected-x expected-y) case
+      (let* ((document
+               (clexdraw.core:parse-document
+                (scene-source
+                 (format nil "[{\"id\":\"target\",\"type\":\"~A\",\"x\":200,\"y\":0,\"width\":100,\"height\":100}]"
+                         type))))
+             (snap (clexdraw.core:snap-binding-point document pointer-x pointer-y)))
+        (assert snap)
+        (assert (eq :midpoint (clexdraw.core:binding-snap-kind snap)))
+        (assert-close expected-x (clexdraw.core:binding-snap-x snap))
+        (assert-close expected-y (clexdraw.core:binding-snap-y snap)))))
+  (let ((document (clexdraw.core:parse-document
+                   (scene-source
+                    "[{\"id\":\"locked\",\"type\":\"rectangle\",\"x\":200,\"y\":0,\"width\":100,\"height\":100,\"locked\":true}]"))))
+    (assert (null (clexdraw.core:snap-binding-point document 200 50))))
+  t)
+
 (defun test-frame-elbow-and-bound-text-edits ()
   (let* ((document (clexdraw.core:read-document (fixture-pathname "05-frame-clipping.excalidraw")))
          (moved (clexdraw.core:move-elements document '("frame-main") 25 35)))
@@ -455,6 +527,7 @@
   (test-label-clipboard-group-and-stacking)
   (test-embedded-assets-and-deletion-closure)
   (test-noop-edits-and-binding-metadata)
+  (test-binding-snapping)
   (test-frame-elbow-and-bound-text-edits)
   (test-asset-collision-and-fractional-indices)
   (test-stacking-boundaries-and-label-units)

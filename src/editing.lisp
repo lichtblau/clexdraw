@@ -505,7 +505,7 @@
        (member (json-get record "type")
                '("rectangle" "diamond" "ellipse" "image") :test #'equal)))
 
-(defun set-arrow-binding (root arrow which target-id x y)
+(defun set-arrow-binding (root arrow which target-id x y &key (mode "orbit"))
   (let* ((key (binding-key which))
          (old-binding (json-get arrow key))
          (old-target (binding-target-id arrow which)))
@@ -515,15 +515,20 @@
                (element (record-scene-element target))
                (binding (if (and (equal old-target target-id) (hash-table-p old-binding))
                             old-binding
-                            (json-object)))
-               (fx (max 0 (min 1 (/ (- x (element-x element))
-                                    (max 1 (element-width element))))))
-               (fy (max 0 (min 1 (/ (- y (element-y element))
-                                    (max 1 (element-height element)))))))
-          (setf (gethash "elementId" binding) target-id
-                (gethash "fixedPoint" binding) (vector fx fy)
-                (gethash "mode" binding) "orbit"
-                (gethash key arrow) binding)
+                            (json-object))))
+          (multiple-value-bind (local-x local-y)
+              (rotate-around x y
+                             (+ (element-x element) (/ (element-width element) 2))
+                             (+ (element-y element) (/ (element-height element) 2))
+                             (- (element-angle element)))
+            (let ((fx (max 0 (min 1 (/ (- local-x (element-x element))
+                                       (max 1 (element-width element))))))
+                  (fy (max 0 (min 1 (/ (- local-y (element-y element))
+                                       (max 1 (element-height element)))))))
+              (setf (gethash "elementId" binding) target-id
+                    (gethash "fixedPoint" binding) (vector fx fy)
+                    (gethash "mode" binding) mode
+                    (gethash key arrow) binding)))
           (add-bound-reference target (json-get arrow "id") (json-get arrow "type" "arrow"))
           (touch-record target)
           t)
@@ -531,7 +536,7 @@
           (setf (gethash key arrow) :null)
           (and old-target t)))))
 
-(defun adjust-linear-endpoint (document id which x y &key target-id)
+(defun adjust-linear-endpoint (document id which x y &key target-id (mode "orbit"))
   (unless (member which '(:start :end))
     (scene-error (document-pathname document) "Choose the start or end endpoint."))
   (let ((element (require-element document id :editable t)))
@@ -558,11 +563,11 @@
            (setf (aref points (if (eq which :start) 0 (1- (length points))))
                  (vector local-x local-y)))
          (write-linear-points record points)
-         (set-arrow-binding root record which target-id x y)
+         (set-arrow-binding root record which target-id x y :mode mode)
          (touch-record record)
          (update-bound-labels root (list id)))))))
 
-(defun adjust-linear-point (document id index x y &key target-id)
+(defun adjust-linear-point (document id index x y &key target-id (mode "orbit"))
   (let ((element (require-element document id :editable t)))
     (unless (member (element-type element) '("line" "arrow") :test #'string=)
       (scene-error (document-pathname document) "Element ~A has no editable points." id))
@@ -572,9 +577,9 @@
         (scene-error (document-pathname document) "Invalid point index ~S for element ~A." index id))
       (cond
         ((= index 0)
-         (adjust-linear-endpoint document id :start x y :target-id target-id))
+         (adjust-linear-endpoint document id :start x y :target-id target-id :mode mode))
         ((= index (1- (length points)))
-         (adjust-linear-endpoint document id :end x y :target-id target-id))
+         (adjust-linear-endpoint document id :end x y :target-id target-id :mode mode))
         (target-id
          (scene-error (document-pathname document) "Only endpoints can bind to elements."))
         ((and (= x (aref (aref points index) 0)) (= y (aref (aref points index) 1)))
