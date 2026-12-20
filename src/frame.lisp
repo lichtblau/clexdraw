@@ -1170,7 +1170,7 @@
   (:separator)
   (:menu-item "Cut" #'cut-frame-selection :accelerator '(:control #\x))
   (:menu-item "Copy" #'copy-frame-selection :accelerator '(:control #\c))
-  (:menu-item "Paste" #'paste-frame-selection :accelerator '(:control #\v))
+  (:menu-item "Paste" #'paste-frame-selection :accelerator '(:control :v))
   (:menu-item "Duplicate" #'duplicate-frame-selection :accelerator '(:control #\d))
   (:menu-item "Delete" #'delete-frame-selection :accelerator '(:delete))
   (:separator)

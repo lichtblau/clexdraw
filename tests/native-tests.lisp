@@ -381,6 +381,51 @@
                      (frame-document frame) "connector-arrow") "startArrowhead")))))
   t)
 
+(defun test-clipboard-accelerator-pastes-once ()
+  (let ((frame nil)
+        (phase :starting)
+        (completed nil))
+    (labels ((watchdog ()
+               (later (lambda () (error "Native clipboard test timed out in ~S." phase)) 30))
+             (element-count ()
+               (length (clexdraw.core:document-elements (frame-document frame))))
+             (exercise ()
+               (clexdraw::install-frame-document
+                frame
+                (clexdraw.core:parse-document
+                 "{\"type\":\"excalidraw\",\"version\":2,\"source\":\"clipboard-test\",\"elements\":[{\"id\":\"box\",\"type\":\"rectangle\",\"x\":10,\"y\":20,\"width\":100,\"height\":80}],\"appState\":{},\"files\":{}}"))
+               (clexdraw::set-canvas-selection (clexdraw::drawing-surface frame) '("box"))
+               (clexdraw::copy-frame-selection frame)
+               (setf phase :paste)
+               (uiop:run-program
+                '("xdotool" "search" "--onlyvisible" "--name" "^Clexdraw"
+                  "windowfocus" "key" "ctrl+v")
+                :output t :error-output t)
+               (wait-until (lambda () (> (element-count) 1)) #'check))
+             (check ()
+               (assert (= 2 (element-count)))
+               (setf completed t)
+               (exit-frame frame)))
+      (let* ((port (make-instance
+                    'cluim.barium:barium-port
+                    :on-open (lambda (opened-port opened-frame)
+                               (declare (ignore opened-port))
+                               (setf frame opened-frame)
+                               (setf (clexdraw::frame-unsaved-prompt frame)
+                                     (lambda (owner) (declare (ignore owner)) :discard))
+                               (watchdog))
+                    :on-paint (lambda (sheet)
+                                (when (and frame
+                                           (eq sheet (clexdraw::drawing-surface frame))
+                                           (eq phase :starting))
+                                  (setf phase :scheduled)
+                                  (later #'exercise 1/2)))))
+             (returned (clexdraw:start :port port)))
+        (assert (eq frame returned)))
+      (assert completed)
+      (assert (null (frame-port frame)))))
+  t)
+
 (defun test-phase-iii-editing-workflow ()
   (uiop:with-temporary-file (:pathname output-a :stream stream-a :type "excalidraw")
     (close stream-a)
@@ -1031,6 +1076,7 @@
       (test-window-manager-close)
       (test-render-fixture-set)
       (test-navigation-and-presentations)
+      (test-clipboard-accelerator-pastes-once)
       (test-phase-iii-editing-workflow)
       (test-phase-iii-dialogs)
       (test-phase-iv-export-workflow)
