@@ -139,6 +139,59 @@
   (assert (equal '("first" "second") (clexdraw::split-text-lines (format nil "first~%second"))))
   t)
 
+(defun assert-coordinates-close (expected actual)
+  (assert (= (length expected) (length actual)))
+  (loop for expected-value in expected for actual-value in actual do
+    (assert (< (abs (- expected-value actual-value)) 0.0001))))
+
+(defun test-roughness-generators ()
+  (dolist (case
+           (list
+            (list 1 t
+                  (list (list 10 20 31.4494892 29.6642592 50.7316605 42.2096787 110 80)
+                        (list 10 20 35.4094825 35.3832604 60.7256720 50.5358336 110 80)))
+            (list 2 nil
+                  (list (list 12.8868081 17.1156458 31.2974339 28.3198250
+                              48.2217450 40.5922883 106.7757145 80.5145336)
+                        (list 10.4282715 21.0912578 32.6386588 35.5449514
+                              56.4141155 48.9824501 111.2279255 81.1927048)))))
+    (destructuring-bind (roughness preserve expected) case
+      (let ((actual (clexdraw::rough-line-strokes
+                     10 20 110 80 (clexdraw::make-rough-random-state 123)
+                     roughness :preserve-vertices preserve)))
+        (assert (= 2 (length actual)))
+        (loop for expected-stroke in expected for stroke in actual do
+          (assert-coordinates-close expected-stroke (coerce stroke 'list))))))
+  (assert (= 1 (length (clexdraw::rough-line-strokes
+                        10 20 110 80 (clexdraw::make-rough-random-state 123) 1
+                        :multi-stroke nil))))
+  (let* ((document (clexdraw.core:parse-document
+                    (scene-source
+                     "[{\"id\":\"ellipse\",\"type\":\"ellipse\",\"x\":0,\"y\":0,\"width\":180,\"height\":120,\"seed\":1649711455,\"roughness\":1}]")))
+         (element (clexdraw.core:document-element document "ellipse"))
+         (strokes (clexdraw::rough-ellipse-strokes element)))
+    (assert (= 2 (length strokes)))
+    (assert (not (equalp (first strokes) (second strokes))))
+    (dolist (stroke strokes)
+      (assert (>= (length stroke) 8))
+      (assert (= 2 (mod (length stroke) 6))))
+    (assert-coordinates-close
+     '(80.5790873 -0.2736981 92.9286936 -1.9499116 107.9806195 0.5961723
+       120.3139417 3.7252115 132.6472639 6.8542507 145.3552039 12.4013408
+       154.5790207 18.5005373)
+     (coerce (subseq (first strokes) 0 14) 'list))
+    (assert (equalp strokes (clexdraw::rough-ellipse-strokes element))))
+  (let* ((document (clexdraw.core:parse-document
+                    (scene-source
+                     "[{\"id\":\"line\",\"type\":\"line\",\"x\":0,\"y\":0,\"width\":100,\"height\":60,\"points\":[[0,0],[60,60],[100,10]],\"seed\":123,\"roughness\":1}]")))
+         (element (clexdraw.core:document-element document "line"))
+         (coordinates (clexdraw::local-linear-coordinates element))
+         (strokes (clexdraw::rough-path-strokes coordinates element :closed nil)))
+    (assert (= 4 (length strokes)))
+    (assert (equalp strokes
+                    (clexdraw::rough-path-strokes coordinates element :closed nil))))
+  t)
+
 (defun make-test-frame (&optional document-source)
   (let ((frame (make-instance 'clexdraw::clexdraw-frame :width 1000 :height 760)))
     (setf (cluim:frame-layout frame) nil)
@@ -579,6 +632,7 @@
   (test-missing-assets-and-relationships)
   (test-geometry-and-hit-testing)
   (test-render-clipping-geometry)
+  (test-roughness-generators)
   (test-failed-open-preserves-document)
   (test-viewport-navigation)
   (test-presentations-and-context-actions)

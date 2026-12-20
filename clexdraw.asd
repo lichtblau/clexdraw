@@ -13,6 +13,7 @@
   :depends-on ("clexdraw/core" "cluim" "cluim/editor" "cl-jpeg")
   :pathname "src/"
   :components ((:file "package")
+               (:file "rough")
                (:file "render")
                (:file "canvas")
                (:file "text-editing")

@@ -91,14 +91,6 @@
     (make-pen :width (if (and dashes (plusp width)) (+ width 1/2) (max 1/2 width))
               :dashes dashes :cap-shape :round :joint-shape :round)))
 
-(defun seeded-offset (seed index amplitude)
-  (let* ((value (logand #xffffffff
-                        (logxor (if (integerp seed) seed 1)
-                                (* (1+ index) #x9e3779b1))))
-         (value (logand #xffffffff (* (logxor value (ash value -16)) #x45d9f3b)))
-         (fraction (/ (logand value 65535) 65535)))
-    (* amplitude (- (* 2 fraction) 1))))
-
 (defun element-radius (element)
   (let* ((roundness (clexdraw.core:element-property element "roundness"))
          (size (min (clexdraw.core:element-width element) (clexdraw.core:element-height element)))
@@ -191,9 +183,16 @@
                   segments))))
       (nreverse segments))))
 
-(defun draw-outline-clipped-line (target x1 y1 x2 y2 outline color)
+(defun draw-outline-clipped-line (target x1 y1 x2 y2 outline color element random)
   (dolist (segment (clipped-outline-segments x1 y1 x2 y2 outline))
-    (apply #'draw-line target (append segment (list :color color)))))
+    (destructuring-bind (sx sy ex ey) segment
+      (if (plusp (element-roughness element))
+          (draw-rough-strokes
+           target
+           (rough-line-strokes sx sy ex ey random (element-roughness element)
+                               :preserve-vertices (rough-preserve-path-vertices-p element))
+           color)
+          (draw-line target sx sy ex ey :color color)))))
 
 (defun call-with-outline-clip (target outline continuation)
   (if (typep target 'recording-medium)
@@ -213,13 +212,16 @@
                (funcall continuation))
           (restore-clipping-region target)))))
 
-(defun draw-hatched-fill (target element color outline fill-style)
+(defun draw-hatched-fill (target element color outline fill-style &optional random)
   (let* ((left (clexdraw.core:element-x element))
          (top (clexdraw.core:element-y element))
          (width (clexdraw.core:element-width element))
          (height (clexdraw.core:element-height element))
          (right (+ left width)) (bottom (+ top height))
+         (roughness (element-roughness element))
          (gap (max 4 (* 4 (pen-width (element-pen element :solid t))))))
+    (when (and random (>= roughness 1) (> (rough-next random) 0.7))
+      (setf gap (* 2 gap)))
     (call-with-outline-clip
      target outline
      (lambda ()
@@ -232,17 +234,19 @@
                   (draw-circle target x y (max 1/2 (/ gap 8)) :color color :filled t)))))
            (t
             (loop for x from (- left height) below right by gap do
-              (draw-outline-clipped-line target x bottom (+ x height) top outline color))
+              (draw-outline-clipped-line
+               target x bottom (+ x height) top outline color element random))
             (when (equal fill-style "cross-hatch")
               (loop for x from left below (+ right height) by gap do
-                (draw-outline-clipped-line target x top (- x height) bottom outline color))))))))))
+                (draw-outline-clipped-line
+                 target x top (- x height) bottom outline color element random))))))))))
 
-(defun draw-shape-fill (target element outline)
+(defun draw-shape-fill (target element outline &optional random)
   (let ((color (element-fill-color element))
         (fill-style (clexdraw.core:element-property element "fillStyle")))
     (when (and color (>= (length outline) 6))
       (if (member fill-style '("hachure" "cross-hatch" "dots") :test #'equal)
-          (draw-hatched-fill target element color outline fill-style)
+          (draw-hatched-fill target element color outline fill-style random)
           (draw-polygon target outline :closed t :filled t :color color)))))
 
 (defun draw-shape-outline (target element outline color)
@@ -259,36 +263,28 @@
                         :filled nil :color color))
         (draw-polygon target outline :closed t :filled nil :color color))))
 
-(defun element-roughness (element)
-  (let ((roughness (clexdraw.core:element-property element "roughness")))
-    (if (realp roughness) (max 0 (min 2 roughness)) 0)))
-
-(defun sketch-outline (outline element)
-  ;; Smooth the seeded perturbation around each side so rounded corners stay rounded.
-  (let* ((seed (clexdraw.core:element-property element "seed"))
-         (amplitude (* (element-roughness element)
-                       (if (pen-dashes (element-pen element)) 1/3 1)))
-         (count (floor (length outline) 2)))
-    (coerce (loop for index below count
-               for angle = (* 2 pi (/ index count))
-               for dx = (+ (seeded-offset seed 1 amplitude)
-                           (* (sin angle) (seeded-offset seed 3 amplitude)))
-               for dy = (+ (seeded-offset seed 2 amplitude)
-                           (* (cos angle) (seeded-offset seed 4 amplitude)))
-               append (list (+ (aref outline (* 2 index)) dx)
-                            (+ (aref outline (1+ (* 2 index))) dy)))
-            'vector)))
-
 (defun draw-geometric-shape (target element)
-  (let ((outline (shape-outline element)))
-    (draw-shape-fill target element outline)
-    (draw-shape-outline target element
-                        (unless (string= "ellipse" (clexdraw.core:element-type element)) outline)
-                        (element-stroke-color element))
-    (when (and (plusp (element-roughness element))
-               (not (hash-table-p (clexdraw.core:element-property element "arc"))))
-      (draw-shape-outline target element (sketch-outline outline element)
-                          (element-stroke-color element 2/5)))))
+  (let* ((outline (shape-outline element))
+         (roughness (element-roughness element))
+         (ellipse-p (string= "ellipse" (clexdraw.core:element-type element)))
+         (arc-p (hash-table-p (clexdraw.core:element-property element "arc")))
+         (random (and (plusp roughness) (not arc-p)
+                      (make-rough-random-state
+                       (clexdraw.core:element-property element "seed"))))
+         (multi-stroke (not (pen-dashes (element-pen element))))
+         (strokes (when random
+                    (if ellipse-p
+                        (rough-ellipse-strokes
+                         element :multi-stroke multi-stroke :random random)
+                        (rough-path-strokes
+                         outline element :multi-stroke multi-stroke :random random)))))
+    (draw-shape-fill target element outline random)
+    (if strokes
+        (with-drawing-options (target :pen (element-pen element))
+          (draw-rough-strokes target strokes (element-stroke-color element)))
+        (draw-shape-outline target element
+                            (unless ellipse-p outline)
+                            (element-stroke-color element)))))
 
 (defun local-linear-coordinates (element)
   (let* ((points (clexdraw.core:element-points element))
@@ -388,16 +384,27 @@
         (values enter exit t)
         (values nil nil nil))))
 
-(defun draw-arrow-segment-with-gap (target x1 y1 x2 y2 color left top right bottom)
+(defun draw-arrow-segment-with-gap (target x1 y1 x2 y2 color left top right bottom
+                                    &key element random)
   (multiple-value-bind (enter exit intersects)
       (segment-rectangle-interval x1 y1 x2 y2 left top right bottom)
-    (flet ((draw-part (start end)
-             (when (> end start)
-               (draw-line target (+ x1 (* start (- x2 x1))) (+ y1 (* start (- y2 y1)))
-                          (+ x1 (* end (- x2 x1))) (+ y1 (* end (- y2 y1))) :color color))))
+    (labels ((draw-segment (sx sy ex ey)
+               (if (and element random)
+                   (draw-rough-strokes
+                    target
+                    (rough-line-strokes
+                     sx sy ex ey random (element-roughness element)
+                     :preserve-vertices (rough-preserve-path-vertices-p element)
+                     :multi-stroke (not (pen-dashes (element-pen element))))
+                    color)
+                   (draw-line target sx sy ex ey :color color)))
+             (draw-part (start end)
+               (when (> end start)
+                 (draw-segment (+ x1 (* start (- x2 x1))) (+ y1 (* start (- y2 y1)))
+                               (+ x1 (* end (- x2 x1))) (+ y1 (* end (- y2 y1)))))))
       (if intersects
           (progn (draw-part 0 enter) (draw-part exit 1))
-          (draw-line target x1 y1 x2 y2 :color color)))))
+          (draw-segment x1 y1 x2 y2)))))
 
 (defun draw-linear-element (target element document reversed background)
   (let* ((coordinates (local-linear-coordinates element))
@@ -408,27 +415,40 @@
                        (clexdraw.core:json-true-p (clexdraw.core:element-property element "polygon"))))
          (curve (and (not polygon) (> (length coordinates) 4)
                      (not (clexdraw.core:json-null-p roundness))
-                     (smooth-linear-coordinates coordinates))))
+                     (smooth-linear-coordinates coordinates)))
+         (roughness (element-roughness element))
+         (random (and (plusp roughness)
+                      (make-rough-random-state
+                       (clexdraw.core:element-property element "seed"))))
+         (multi-stroke (not (pen-dashes (element-pen element)))))
     (when (>= (length coordinates) 4)
-      (when polygon (draw-shape-fill target element coordinates))
+      (when polygon (draw-shape-fill target element coordinates random))
       (with-drawing-options (target :pen (element-pen element))
         (multiple-value-bind (label-left label-top label-right label-bottom)
             (and arrow-p (not curve) (arrow-label-bounds element document))
           (cond
-            (curve (draw-bezier-curve target curve :filled nil :color color))
+            (curve
+             (if random
+                 (draw-rough-strokes
+                  target
+                  (rough-curve-strokes
+                   coordinates element :multi-stroke multi-stroke :random random)
+                  color)
+                 (draw-bezier-curve target curve :filled nil :color color)))
             (label-left
              (loop for index from 0 below (- (length coordinates) 2) by 2 do
                (draw-arrow-segment-with-gap
                 target (aref coordinates index) (aref coordinates (1+ index))
                 (aref coordinates (+ index 2)) (aref coordinates (+ index 3))
-                color label-left label-top label-right label-bottom)))
-            (t (draw-polygon target coordinates :closed polygon :filled nil :color color)))
-          (when (and (plusp (element-roughness element)) (not label-left))
-            (let ((sketch (sketch-outline (or curve coordinates) element))
-                  (ink (element-stroke-color element 2/5)))
-              (if curve
-                  (draw-bezier-curve target sketch :filled nil :color ink)
-                  (draw-polygon target sketch :closed polygon :filled nil :color ink))))))
+                color label-left label-top label-right label-bottom
+                :element element :random random)))
+            (random
+             (draw-rough-strokes
+              target
+              (rough-path-strokes coordinates element :closed polygon
+                                  :multi-stroke multi-stroke :random random)
+              color))
+            (t (draw-polygon target coordinates :closed polygon :filled nil :color color)))))
       (when arrow-p
         (let* ((path (or curve coordinates))
                (end (- (length path) 2))
