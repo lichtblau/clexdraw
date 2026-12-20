@@ -9,7 +9,7 @@
      (if (canvas-selected-ids pane)
          "Shift-click to change the selection. Middle-drag to pan. Scroll to zoom."
          +frame-interaction-hint+))
-    (:text "Click to place text. Middle-drag to pan. Scroll to zoom.")
+    (:text "Click to place and edit text. Middle-drag to pan. Scroll to zoom.")
     (otherwise "Drag to draw. Middle-drag to pan. Scroll to zoom.")))
 
 (defparameter +editor-theme+
@@ -162,6 +162,7 @@
     frame))
 
 (defun install-frame-document (frame document &key (saved-p t))
+  (finish-canvas-text-edit (drawing-surface frame))
   (setf (frame-document frame) document
         (frame-history frame) (clexdraw.core:make-document-history document :saved-p saved-p))
   (set-canvas-document (drawing-surface frame) document)
@@ -199,12 +200,6 @@
     (setf (frame-status-message frame) message)
     document))
 
-(defun prompt-text (frame title initial)
-  (let ((override (frame-text-prompt frame)))
-    (if override
-        (funcall override frame title initial)
-        (choose-text-dialog frame title initial))))
-
 (defun prompt-unsaved-action (frame)
   (let ((override (frame-unsaved-prompt frame)))
     (if override
@@ -220,6 +215,7 @@
         (otherwise nil))))
 
 (defun new-clexdraw-file (frame)
+  (finish-canvas-text-edit (drawing-surface frame))
   (when (confirm-replacing-document frame)
     (install-frame-document frame (clexdraw.core:make-blank-document))
     (setf (frame-status-message frame) "New drawing")
@@ -234,6 +230,7 @@
       nil)))
 
 (defun open-clexdraw-file (frame)
+  (finish-canvas-text-edit (drawing-surface frame))
   (let* ((current (frame-document frame))
          (default (if current
                       (clexdraw.core:document-pathname current)
@@ -255,6 +252,7 @@
        nil))))
 
 (defun save-frame-pathname (frame pathname)
+  (finish-canvas-text-edit (drawing-surface frame))
   (let ((document (frame-document frame)))
     (unless document
       (setf (frame-status-message frame) "Create a drawing before saving")
@@ -285,6 +283,7 @@
       (t (save-clexdraw-file-as frame)))))
 
 (defun save-clexdraw-file-as (frame)
+  (finish-canvas-text-edit (drawing-surface frame))
   (let* ((document (frame-document frame))
          (default (or (and document (clexdraw.core:document-pathname document))
                       (merge-pathnames "Untitled.excalidraw" *default-pathname-defaults*)))
@@ -318,6 +317,7 @@
               (destroy-pixmap pixmap)))))))
 
 (defun export-frame-pathname (frame format pathname &key (scale 1) (background :drawing))
+  (finish-canvas-text-edit (drawing-surface frame))
   (let ((document (frame-document frame)))
     (unless document
       (setf (frame-status-message frame) "Create a drawing before exporting")
@@ -348,6 +348,7 @@
         (choose-export-options frame format))))
 
 (defun export-clexdraw-document (frame format)
+  (finish-canvas-text-edit (drawing-surface frame))
   (let ((document (frame-document frame)))
     (cond
       ((null document)
@@ -405,13 +406,16 @@
 
 (defun call-frame-edit-safely (frame thunk)
   (handler-case
-      (funcall thunk)
+      (progn
+        (finish-canvas-text-edit (drawing-surface frame))
+        (funcall thunk))
     (error (condition)
       (setf (frame-status-message frame)
             (format nil "Edit failed: ~A" condition))
       nil)))
 
 (defun set-frame-tool (frame tool)
+  (finish-canvas-text-edit (drawing-surface frame))
   (let ((pane (drawing-surface frame)))
     (cancel-canvas-gesture pane)
     (setf (canvas-active-tool pane) tool
@@ -425,32 +429,13 @@
   frame)
 
 (defun edit-frame-label (frame id)
-  (let* ((document (frame-document frame))
-         (element (and document (clexdraw.core:document-element document id))))
-    (cond
-      ((null element)
-       (setf (frame-status-message frame) "Select an element to edit its label")
-       nil)
-      ((not (canvas-editable-element-p element))
-       (setf (frame-status-message frame)
-             (format nil "~A ~A is locked or opaque and cannot be edited."
-                     (clexdraw.core:element-type element) id))
-       nil)
-      (t
-       (call-frame-edit-safely
-        frame
-        (lambda ()
-          (let* ((label (clexdraw.core:bound-label document element))
-                 (initial (if label (clexdraw.core:element-property label "text" "") ""))
-                 (text (prompt-text frame "Element Text" initial)))
-            (if (null text)
-                (progn (setf (frame-status-message frame) "Text edit cancelled") nil)
-                (multiple-value-bind (next label-id)
-                    (clexdraw.core:set-element-label document id text)
-                  (declare (ignore label-id))
-                  (commit-frame-document frame next (list id) "Edited label"))))))))))
+  (call-frame-edit-safely
+   frame
+   (lambda ()
+     (start-canvas-text-edit (drawing-surface frame) id))))
 
 (defun reverse-frame-arrow (frame id)
+  (finish-canvas-text-edit (drawing-surface frame))
   (handler-case
       (let ((next (clexdraw.core:reverse-arrow (frame-document frame) id)))
         (commit-frame-document frame next (list id) "Reversed arrow"))
@@ -459,6 +444,7 @@
       nil)))
 
 (defun delete-frame-selection (frame)
+  (finish-canvas-text-edit (drawing-surface frame))
   (let* ((pane (drawing-surface frame))
          (ids (canvas-selected-ids pane)))
     (if (and (frame-document frame) ids)
@@ -483,6 +469,7 @@
       (error () nil))))
 
 (defun copy-frame-selection (frame)
+  (finish-canvas-text-edit (drawing-surface frame))
   (let* ((document (frame-document frame))
          (ids (canvas-selected-ids (drawing-surface frame))))
     (if (and document ids)
@@ -501,6 +488,7 @@
     frame))
 
 (defun paste-frame-data (frame text)
+  (finish-canvas-text-edit (drawing-surface frame))
   (if (or (null text) (zerop (length text)))
       (progn (setf (frame-status-message frame) "The drawing clipboard is empty") nil)
       (handler-case
@@ -557,6 +545,7 @@
 (defun send-frame-selection-to-back (frame) (reorder-frame-selection frame :back "Sent to back"))
 
 (defun undo-frame-edit (frame)
+  (finish-canvas-text-edit (drawing-surface frame))
   (cancel-canvas-gesture (drawing-surface frame))
   (if (and (frame-history frame) (clexdraw.core:history-can-undo-p (frame-history frame)))
       (progn (clexdraw.core:history-undo (frame-history frame))
@@ -565,6 +554,7 @@
   frame)
 
 (defun redo-frame-edit (frame)
+  (finish-canvas-text-edit (drawing-surface frame))
   (cancel-canvas-gesture (drawing-surface frame))
   (if (and (frame-history frame) (clexdraw.core:history-can-redo-p (frame-history frame)))
       (progn (clexdraw.core:history-redo (frame-history frame))
@@ -573,6 +563,7 @@
   frame)
 
 (defun nudge-frame-selection (frame dx dy)
+  (finish-canvas-text-edit (drawing-surface frame))
   (let ((ids (canvas-selected-ids (drawing-surface frame))))
     (if (and ids (frame-document frame))
         (call-frame-edit-safely
@@ -616,12 +607,14 @@
          frame)))))
 
 (defun create-frame-shape (frame type x y width height)
+  (finish-canvas-text-edit (drawing-surface frame))
   (multiple-value-bind (next id)
       (clexdraw.core:create-shape (ensure-frame-document frame) type x y width height
                                   :style (canvas-current-style (drawing-surface frame)))
     (commit-frame-document frame next (list id) (format nil "Created ~A" type))))
 
 (defun create-frame-linear (frame type x1 y1 x2 y2 &key start-target end-target)
+  (finish-canvas-text-edit (drawing-surface frame))
   (multiple-value-bind (next id)
       (clexdraw.core:create-linear (ensure-frame-document frame) type x1 y1 x2 y2
                                    :style (canvas-current-style (drawing-surface frame))
@@ -629,14 +622,13 @@
     (commit-frame-document frame next (list id) (format nil "Created ~A" type))))
 
 (defun create-frame-text (frame x y)
-  (let ((text (prompt-text frame "New Text" "")))
-    (when (and text (plusp (length text)))
-      (multiple-value-bind (next id)
-          (clexdraw.core:create-text (ensure-frame-document frame) x y text
-                                     :style (canvas-current-style (drawing-surface frame)))
-        (commit-frame-document frame next (list id) "Created text")))))
+  (call-frame-edit-safely
+   frame
+   (lambda ()
+     (start-new-canvas-text-edit (drawing-surface frame) x y))))
 
 (defun create-frame-freedraw (frame points)
+  (finish-canvas-text-edit (drawing-surface frame))
   (multiple-value-bind (next id)
       (clexdraw.core:create-freedraw (ensure-frame-document frame) points
                                      :style (canvas-current-style (drawing-surface frame)))
@@ -1069,34 +1061,6 @@
               (if withdraw "Sidebar hidden" "Sidebar shown")))))
   frame)
 
-(defun choose-text-dialog (owner title initial)
-  (let ((framem (frame-manager owner))
-        (accepted nil))
-    (with-frame-manager (framem)
-      (let* ((field (make-instance 'text-field :text initial :width 420
-                                   :activate-callback
-                                   (lambda (sheet)
-                                     (setf accepted t)
-                                     (exit-dialog sheet))))
-             (dialog
-               (make-instance
-                'dialog-frame :title title :owner owner :frame-manager framem
-                              :input-focus field
-                              :exit-callback nil :cancel-callback nil
-                              :layout
-                              (vertically (:x-spacing 6 :y-spacing 6)
-                                field
-                                (horizontally (:x-spacing 6)
-                                  (make-instance 'push-button :label "OK"
-                                                 :activate-callback
-                                                 (lambda (button)
-                                                   (setf accepted t)
-                                                   (exit-dialog button)))
-                                  (make-instance 'push-button :label "Cancel"
-                                                 :activate-callback #'cancel-dialog))))))
-        (start-frame dialog :port (frame-port owner))
-        (and accepted (gadget-text field))))))
-
 (defun choose-unsaved-action (owner)
   (let ((choice :cancel)
         (dialog nil)
@@ -1270,7 +1234,6 @@
                      :text-style (make-text-style :name "Liberation Sans" :size 14))
   (history :initform nil :accessor frame-history)
   (clipboard-data :initform nil :accessor frame-clipboard-data)
-  (text-prompt :initarg :text-prompt :initform nil :accessor frame-text-prompt)
   (unsaved-prompt :initarg :unsaved-prompt :initform nil :accessor frame-unsaved-prompt)
   (export-options-prompt :initarg :export-options-prompt :initform nil
                          :accessor frame-export-options-prompt)
@@ -1343,6 +1306,7 @@
   (values))
 
 (defmethod frame-can-exit-p ((frame clexdraw-frame))
+  (finish-canvas-text-edit (drawing-surface frame))
   (cond
     ((not (frame-dirty-p frame)) t)
     ((frame-exit-approved frame)

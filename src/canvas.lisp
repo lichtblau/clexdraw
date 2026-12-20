@@ -30,6 +30,7 @@
    (drag-y :initform nil :accessor canvas-drag-y)
    (pan-button :initform nil :accessor canvas-pan-button)
    (gesture :initform nil :accessor canvas-gesture)
+   (text-editor :initform nil :accessor canvas-text-editor)
    (selected-ids :initform nil :accessor canvas-selected-ids)
    (active-tool :initform :selection :accessor canvas-active-tool)
    (current-style :initform (make-default-canvas-style)
@@ -123,6 +124,8 @@
              (clexdraw.core:element-property element "locked" 'yason:false)))))
 
 (defun set-canvas-selection (pane ids)
+  (when (canvas-text-editing-p pane)
+    (finish-canvas-text-edit pane))
   (let ((document (canvas-document pane)))
     (setf (canvas-selected-ids pane)
           (if document
@@ -354,8 +357,10 @@
           (otherwise nil))))))
 
 (defun draw-canvas-overlay (pane medium)
-  (draw-selection-overlay pane medium)
-  (draw-gesture-overlay pane medium))
+  (unless (canvas-text-editing-p pane)
+    (draw-selection-overlay pane medium))
+  (draw-gesture-overlay pane medium)
+  (draw-canvas-text-editor pane medium))
 
 (defun draw-clexdraw (pane medium region)
   (declare (ignore region))
@@ -663,11 +668,25 @@
 
 (defmethod handle-event ((pane excalidraw-canvas) (event double-click-event))
   (let ((hit (canvas-hit-element pane (event-x event) (event-y event))))
-    (if (and hit (canvas-frame pane))
-        (progn (edit-frame-label (canvas-frame pane) (clexdraw.core:element-id hit)) t)
-        (call-next-method))))
+    (cond
+      ((canvas-text-editing-p pane)
+       (if (canvas-text-editor-hit-p pane (event-x event) (event-y event))
+           (inline-text-pointer-press pane event)
+           (finish-canvas-text-edit pane))
+       t)
+      ((and hit (canvas-frame pane))
+       (edit-frame-label (canvas-frame pane) (clexdraw.core:element-id hit))
+       t)
+      (t (call-next-method)))))
 
 (defmethod handle-event ((pane excalidraw-canvas) (event button-press-event))
+  (when (canvas-text-editing-p pane)
+    (cond
+      ((member (event-button event) '(2 3))
+       (finish-canvas-text-edit pane))
+      ((and (= (event-button event) 1)
+            (not (canvas-text-editor-hit-p pane (event-x event) (event-y event))))
+       (finish-canvas-text-edit pane))))
   (when (presentation-menu-state pane)
     (return-from handle-event (call-next-method)))
   (case (event-button event)
@@ -684,6 +703,8 @@
      (call-next-method))
     (1
      (cond
+       ((canvas-text-editing-p pane)
+        (inline-text-pointer-press pane event))
        ((logtest +alt-key+ (event-modifier-state event))
         (start-canvas-pan pane (event-x event) (event-y event) 1))
        ((eq (canvas-active-tool pane) :selection)
@@ -703,23 +724,26 @@
   (values (event-x event) (event-y event)))
 
 (defmethod handle-event ((pane excalidraw-canvas) (event pointer-motion-event))
-  (if (or (canvas-gesture pane) (canvas-panning-p pane))
-      (multiple-value-bind (x y) (captured-event-position pane event)
-        (if (canvas-gesture pane)
-            (update-canvas-gesture-safely pane x y
-                                          :shift (logtest +shift-key+ (event-modifier-state event)))
-            (let ((dx (- x (canvas-drag-x pane)))
-                  (dy (- y (canvas-drag-y pane))))
-              (incf (slot-value pane 'pan-x) dx)
-              (incf (slot-value pane 'pan-y) dy)
-              (setf (canvas-drag-x pane) x (canvas-drag-y pane) y
-                    (canvas-fit-requested pane) nil)
-              (repaint pane)))
-        t)
-      (call-next-method)))
+  (cond
+    ((inline-text-pointer-motion pane (event-x event) (event-y event)) t)
+    ((or (canvas-gesture pane) (canvas-panning-p pane))
+     (multiple-value-bind (x y) (captured-event-position pane event)
+       (if (canvas-gesture pane)
+           (update-canvas-gesture-safely pane x y
+                                         :shift (logtest +shift-key+ (event-modifier-state event)))
+           (let ((dx (- x (canvas-drag-x pane)))
+                 (dy (- y (canvas-drag-y pane))))
+             (incf (slot-value pane 'pan-x) dx)
+             (incf (slot-value pane 'pan-y) dy)
+             (setf (canvas-drag-x pane) x (canvas-drag-y pane) y
+                   (canvas-fit-requested pane) nil)
+             (repaint pane)))
+       t))
+    (t (call-next-method))))
 
 (defmethod handle-event ((pane excalidraw-canvas) (event button-release-event))
   (cond
+    ((inline-text-pointer-release pane) t)
     ((and (canvas-gesture pane)
           (eql (event-button event) (canvas-gesture-button (canvas-gesture pane))))
      (finish-canvas-gesture pane (event-x event) (event-y event)
@@ -732,6 +756,7 @@
     (t (call-next-method))))
 
 (defmethod handle-event ((pane excalidraw-canvas) (event input-focus-out-event))
+  (finish-canvas-text-edit pane)
   (cancel-canvas-gesture pane)
   (cancel-canvas-pan pane)
   (call-next-method))
@@ -748,6 +773,8 @@
          (shift (logtest +shift-key+ state))
          (frame (canvas-frame pane)))
     (cond
+      ((canvas-text-editing-p pane)
+       (handle-inline-text-key pane event))
       ((eq key :escape)
        (if (or (canvas-gesture pane) (canvas-panning-p pane))
            (progn (cancel-canvas-gesture pane) (cancel-canvas-pan pane))

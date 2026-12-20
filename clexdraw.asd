@@ -10,11 +10,12 @@
 
 (asdf:defsystem "clexdraw"
   :description "A CLUIM desktop application for Excalidraw drawings"
-  :depends-on ("clexdraw/core" "cluim" "cl-jpeg")
+  :depends-on ("clexdraw/core" "cluim" "cluim/editor" "cl-jpeg")
   :pathname "src/"
   :components ((:file "package")
                (:file "render")
                (:file "canvas")
+               (:file "text-editing")
                (:file "export")
                (:file "frame")
                (:file "start"))

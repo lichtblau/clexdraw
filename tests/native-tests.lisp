@@ -534,17 +534,24 @@
                  (later (lambda () (error "Native dialogs timed out in ~S." phase)) 50))
                (exercise ()
                  (setf phase :text)
-                 (later
-                  (lambda ()
-                    (wait-until
-                     (lambda () (native-dialog-sheet frame "New Text" 'text-field))
-                     (lambda ()
-                       (setf (gadget-text
-                              (native-dialog-sheet frame "New Text" 'text-field))
-                             "Native label")
-                       (click-dialog-button frame "New Text" "OK"))))
-                  1/2)
                  (clexdraw::create-frame-text frame 20 30)
+                 (assert (null (native-dialog-frame frame "New Text")))
+                 (assert (clexdraw::canvas-text-editing-p (clexdraw::drawing-surface frame)))
+                 (uiop:run-program
+                  '("xdotool" "search" "--onlyvisible" "--name" "^Clexdraw"
+                    "windowfocus" "type" "--delay" "10" "Native label")
+                  :output t :error-output t)
+                 (wait-until
+                  (lambda ()
+                    (let ((elements (clexdraw.core:document-elements
+                                     (clexdraw::canvas-document
+                                      (clexdraw::drawing-surface frame)))))
+                      (and (plusp (length elements))
+                           (string= "Native label"
+                                    (clexdraw.core:element-property (aref elements 0) "text")))))
+                  #'commit-text))
+               (commit-text ()
+                 (clexdraw::finish-canvas-text-edit (clexdraw::drawing-surface frame))
                  (assert (= 1 (length (clexdraw.core:document-elements
                                        (frame-document frame)))))
                  (assert (string= "Native label"

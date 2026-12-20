@@ -498,7 +498,16 @@
                                                     (aref points (1+ (* 2 index))))))))))
               (decf remaining length))))))))
 
-(defun draw-text-element (target element document)
+(defstruct text-line-layout
+  text start anchor top align-x left width height edges)
+
+(defstruct text-element-layout
+  style font-size advance lines)
+
+(defun text-line-layout-end (line)
+  (+ (text-line-layout-start line) (length (text-line-layout-text line))))
+
+(defun text-element-layout (element document)
   (let* ((style (text-style-for-element element))
          (font-size (text-style-size style))
          (line-height (clexdraw.core:element-property element "lineHeight" 5/4))
@@ -524,11 +533,47 @@
                               (t 0))))
            (align-x (cond ((equal align "center") :center)
                           ((equal align "right") :right)
-                          (t :left))))
-      (with-drawing-options (target :text-style style)
-        (loop for line in lines for index from 0 do
-          (draw-text target line anchor (+ top (* index advance))
-                     :align-x align-x :align-y :top :color (element-stroke-color element)))))))
+                          (t :left)))
+           (offset 0))
+      (make-text-element-layout
+       :style style :font-size font-size :advance advance
+       :lines (coerce
+               (loop for line in lines for index from 0
+                     collect (prog1 (make-text-line-layout
+                                     :text line :start offset :anchor anchor
+                                     :top (+ top (* index advance)) :align-x align-x)
+                               (incf offset (1+ (length line)))))
+               'vector)))))
+
+(defun measure-text-element-layout (medium layout)
+  (let ((style (text-element-layout-style layout)))
+    (loop for line across (text-element-layout-lines layout) do
+      (let ((text (text-line-layout-text line)))
+        (multiple-value-bind (width height)
+            (text-size medium text :text-style style)
+          (let* ((left (- (text-line-layout-anchor line)
+                          (ecase (text-line-layout-align-x line)
+                            (:left 0) (:center (/ width 2)) (:right width))))
+                 (edges (make-array (1+ (length text)))))
+            (dotimes (offset (1+ (length text)))
+              (setf (aref edges offset)
+                    (+ left (nth-value 0 (text-size medium text :text-style style
+                                                    :start 0 :end offset)))))
+            (setf (text-line-layout-left line) left
+                  (text-line-layout-width line) width
+                  (text-line-layout-height line)
+                  (max height (text-element-layout-font-size layout))
+                  (text-line-layout-edges line) edges))))))
+  layout)
+
+(defun draw-text-element (target element document)
+  (let ((layout (text-element-layout element document)))
+    (with-drawing-options (target :text-style (text-element-layout-style layout))
+      (loop for line across (text-element-layout-lines layout) do
+        (draw-text target (text-line-layout-text line)
+                   (text-line-layout-anchor line) (text-line-layout-top line)
+                   :align-x (text-line-layout-align-x line) :align-y :top
+                   :color (element-stroke-color element))))))
 
 (defun jpeg-pattern (pathname)
   (multiple-value-bind (buffer height width components) (jpeg:decode-image pathname)
