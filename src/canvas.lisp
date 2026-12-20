@@ -255,13 +255,57 @@
                                (+ x radius) (+ y radius) (- x radius) (+ y radius))
                 :closed t :filled nil :color (canvas-selection-color)))
 
+(defun linear-points-coordinates (points)
+  (let ((coordinates (make-array (* 2 (length points)))))
+    (loop for point across points for index from 0 do
+      (setf (aref coordinates (* 2 index)) (aref point 0)
+            (aref coordinates (1+ (* 2 index))) (aref point 1)))
+    coordinates))
+
+(defun bezier-segment-point (coordinates segment-index parameter)
+  (let* ((base (* 6 segment-index))
+         (x0 (aref coordinates base)) (y0 (aref coordinates (1+ base)))
+         (x1 (aref coordinates (+ base 2))) (y1 (aref coordinates (+ base 3)))
+         (x2 (aref coordinates (+ base 4))) (y2 (aref coordinates (+ base 5)))
+         (x3 (aref coordinates (+ base 6))) (y3 (aref coordinates (+ base 7)))
+         (remaining (- 1 parameter)))
+    (vector (+ (* (expt remaining 3) x0) (* 3 (expt remaining 2) parameter x1)
+               (* 3 remaining (expt parameter 2) x2) (* (expt parameter 3) x3))
+            (+ (* (expt remaining 3) y0) (* 3 (expt remaining 2) parameter y1)
+               (* 3 remaining (expt parameter 2) y2) (* (expt parameter 3) y3)))))
+
+(defun linear-midpoint-position (points index curve)
+  (if curve
+      (bezier-segment-point curve (1- index) 1/2)
+      (let ((previous (aref points (1- index)))
+            (next (aref points index)))
+        (vector (/ (+ (aref previous 0) (aref next 0)) 2)
+                (/ (+ (aref previous 1) (aref next 1)) 2)))))
+
 (defun element-handle-positions (element zoom)
   (let ((type (clexdraw.core:element-type element)))
     (if (member type '("line" "arrow") :test #'string=)
-        (let ((points (clexdraw.core:element-absolute-points element)))
-          (when (plusp (length points))
-            (list (cons :start (aref points 0))
-                  (cons :end (aref points (1- (length points)))))))
+        (let* ((points (clexdraw.core:element-absolute-points element))
+               (count (length points))
+               (curve (and (> count 2)
+                           (not (clexdraw.core:json-null-p
+                                 (clexdraw.core:element-property element "roundness")))
+                           (not (and (string= type "line")
+                                     (clexdraw.core:json-true-p
+                                      (clexdraw.core:element-property element "polygon"))))
+                           (smooth-linear-coordinates (linear-points-coordinates points))))
+               (handles nil))
+          (loop for index from 0 below count for point across points do
+            (push (cons (cond ((zerop index) :start)
+                              ((= index (1- count)) :end)
+                              (t (list :point index)))
+                        point)
+                  handles))
+          (unless (clexdraw.core:elbow-element-p element)
+            (loop for index from 1 below count do
+              (push (cons (list :midpoint index) (linear-midpoint-position points index curve))
+                    handles)))
+          (nreverse handles))
         (unless (member type '("freedraw" "text") :test #'string=)
           (let* ((x (clexdraw.core:element-x element))
                  (y (clexdraw.core:element-y element))
@@ -545,6 +589,23 @@
                   (canvas-gesture-element-id gesture) (canvas-gesture-handle gesture)
                   scene-x scene-y :target-id (canvas-gesture-target-id gesture)))
            (preview-canvas-document pane (canvas-gesture-document gesture)))
+          (:point
+           (setf (canvas-gesture-document gesture)
+                 (clexdraw.core:adjust-linear-point
+                  (canvas-gesture-original-document gesture)
+                  (canvas-gesture-element-id gesture) (second (canvas-gesture-handle gesture))
+                  scene-x scene-y))
+           (preview-canvas-document pane (canvas-gesture-document gesture)))
+          (:midpoint
+           (let* ((index (second (canvas-gesture-handle gesture)))
+                  (inserted (clexdraw.core:insert-linear-point
+                             (canvas-gesture-original-document gesture)
+                             (canvas-gesture-element-id gesture) index
+                             (canvas-gesture-start-x gesture) (canvas-gesture-start-y gesture))))
+             (setf (canvas-gesture-document gesture)
+                   (clexdraw.core:adjust-linear-point
+                    inserted (canvas-gesture-element-id gesture) index scene-x scene-y)))
+           (preview-canvas-document pane (canvas-gesture-document gesture)))
           (:freedraw
            (let ((point (vector scene-x scene-y)))
              (unless (and (canvas-gesture-points gesture)
@@ -601,6 +662,12 @@
          (commit-frame-document frame document (canvas-gesture-selected-ids gesture) "Rotated element"))
         (:endpoint
          (commit-frame-document frame document (canvas-gesture-selected-ids gesture) "Adjusted endpoint"))
+        (:point
+         (commit-frame-document frame document (canvas-gesture-selected-ids gesture) "Moved waypoint"))
+        (:midpoint
+         (if moved
+             (commit-frame-document frame document (canvas-gesture-selected-ids gesture) "Inserted waypoint")
+             (preview-canvas-document pane (canvas-gesture-original-document gesture))))
         (:marquee
          (multiple-value-bind (left top right bottom) (gesture-rectangle gesture)
            (set-canvas-selection
@@ -637,6 +704,8 @@
            pane (make-canvas-gesture
                  pane (cond ((member handle '(:start :end)) :endpoint)
                             ((eq handle :rotate) :rotate)
+                            ((and (consp handle) (member (car handle) '(:point :midpoint)))
+                             (car handle))
                             (t :resize))
                  x y
                  :element-id (clexdraw.core:element-id handle-element) :handle handle)))))

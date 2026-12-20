@@ -6,9 +6,13 @@
 (defun canvas-interaction-hint (pane)
   (case (canvas-active-tool pane)
     (:selection
-     (if (canvas-selected-ids pane)
-         "Shift-click to change the selection. Middle-drag to pan. Scroll to zoom."
-         +frame-interaction-hint+))
+     (let ((element (canvas-single-selection pane)))
+       (cond
+         ((and element (member (clexdraw.core:element-type element) '("line" "arrow") :test #'string=))
+          "Drag waypoints or midpoints to reshape. Middle-drag to pan. Scroll to zoom.")
+         ((canvas-selected-ids pane)
+          "Shift-click to change the selection. Middle-drag to pan. Scroll to zoom.")
+         (t +frame-interaction-hint+))))
     (:text "Click to place and edit text. Middle-drag to pan. Scroll to zoom.")
     (otherwise "Drag to draw. Middle-drag to pan. Scroll to zoom.")))
 

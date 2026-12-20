@@ -20,7 +20,8 @@
            #:make-blank-document #:serialize-document #:write-document
            #:document-with-pathname #:expand-selection #:marquee-selection
            #:bound-label #:move-elements #:resize-element #:rotate-element
-           #:adjust-linear-endpoint #:reverse-arrow #:set-element-label
+           #:elbow-element-p #:adjust-linear-endpoint #:adjust-linear-point #:insert-linear-point
+           #:reverse-arrow #:set-element-label
            #:create-shape #:create-text #:create-linear #:create-freedraw
            #:restyle-elements #:delete-elements #:copy-elements #:paste-elements
            #:group-elements #:ungroup-elements #:reorder-elements

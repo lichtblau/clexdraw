@@ -128,8 +128,8 @@
                         "strokeColor")))
       (assert (= 4 (clexdraw.core:element-property
                     (clexdraw.core:document-element styled "connector-source") "strokeWidth"))))
-    (let ((adjusted (clexdraw.core:adjust-linear-endpoint
-                     document "connector-arrow" :end 500 190
+    (let ((adjusted (clexdraw.core:adjust-linear-point
+                     document "connector-arrow" 1 500 190
                      :target-id "connector-target")))
       (assert (equal "connector-target"
                      (clexdraw.core:json-get
@@ -320,6 +320,9 @@
               (clexdraw.core:scene-error () t)))
     (assert (handler-case
                 (progn (clexdraw.core:adjust-linear-endpoint document "elbow" :end 250 50) nil)
+              (clexdraw.core:scene-error () t)))
+    (assert (handler-case
+                (progn (clexdraw.core:insert-linear-point document "elbow" 1 200 50) nil)
               (clexdraw.core:scene-error () t)))
     (assert (handler-case
                 (progn (clexdraw.core:reverse-arrow document "elbow") nil)
