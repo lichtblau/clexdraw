@@ -7,6 +7,9 @@
   kind start-x start-y current-x current-y element-id handle original-document document
   selected-ids points moved target-id start-target shift button snap)
 
+(defstruct (canvas-flowchart-session (:constructor %make-canvas-flowchart-session))
+  original-document node-id direction count document first-node-id)
+
 (defparameter +default-canvas-style+
   '(("strokeColor" . "#1e1e1e")
     ("backgroundColor" . "transparent")
@@ -31,6 +34,7 @@
    (pan-button :initform nil :accessor canvas-pan-button)
    (gesture :initform nil :accessor canvas-gesture)
    (text-editor :initform nil :accessor canvas-text-editor)
+   (flowchart :initform nil :accessor canvas-flowchart)
    (selected-ids :initform nil :accessor canvas-selected-ids)
    (active-tool :initform :selection :accessor canvas-active-tool)
    (current-style :initform (make-default-canvas-style)
@@ -123,7 +127,70 @@
        (not (clexdraw.core:json-true-p
              (clexdraw.core:element-property element "locked" 'yason:false)))))
 
+(defun canvas-flowchart-active-p (pane)
+  (not (null (canvas-flowchart pane))))
+
+(defun start-canvas-flowchart (pane direction)
+  (let* ((selected (canvas-single-selection pane))
+         (session (canvas-flowchart pane)))
+    (if (or (and (null session) (null selected))
+            (and selected (not (clexdraw.core:flowchart-node-element-p selected))))
+        (progn
+          (let ((frame (canvas-frame pane)))
+            (when frame
+              (setf (frame-status-message frame)
+                    "Select one rectangle, diamond, or ellipse to create a flowchart.")))
+          nil)
+        (let* ((same-direction (and session (eq direction (canvas-flowchart-session-direction session))))
+               (original (if session
+                             (canvas-flowchart-session-original-document session)
+                             (canvas-document pane)))
+               (node-id (if session
+                            (canvas-flowchart-session-node-id session)
+                            (clexdraw.core:element-id selected)))
+               (count (if same-direction
+                          (1+ (canvas-flowchart-session-count session))
+                          1)))
+          (handler-case
+              (multiple-value-bind (preview first-node-id last-node-id)
+                  (clexdraw.core:build-flowchart original node-id direction count)
+                (declare (ignore last-node-id))
+                (setf (canvas-flowchart pane)
+                      (%make-canvas-flowchart-session
+                       :original-document original :node-id node-id :direction direction
+                       :count count :document preview :first-node-id first-node-id))
+                (preview-canvas-document pane preview)
+                (let ((frame (canvas-frame pane)))
+                  (when frame
+                    (setf (frame-status-message frame)
+                          "Ctrl+Arrow adds siblings. Release Ctrl to commit; Esc cancels.")))
+                t)
+            (clexdraw.core:scene-error (condition)
+              (let ((frame (canvas-frame pane)))
+                (when frame
+                  (setf (frame-status-message frame) (princ-to-string condition))))
+              nil))))))
+
+(defun commit-canvas-flowchart (pane)
+  (let ((session (canvas-flowchart pane)))
+    (when session
+      (setf (canvas-flowchart pane) nil)
+      (commit-frame-document
+       (canvas-frame pane) (canvas-flowchart-session-document session)
+       (list (canvas-flowchart-session-first-node-id session)) "Created flowchart"))))
+
+(defun cancel-canvas-flowchart (pane)
+  (let ((session (canvas-flowchart pane)))
+    (when session
+      (setf (canvas-flowchart pane) nil)
+      (preview-canvas-document pane (canvas-flowchart-session-original-document session))
+      (let ((frame (canvas-frame pane)))
+        (when frame
+          (setf (frame-status-message frame) "Flowchart cancelled")))
+      t)))
+
 (defun set-canvas-selection (pane ids)
+  (commit-canvas-flowchart pane)
   (when (canvas-text-editing-p pane)
     (finish-canvas-text-edit pane))
   (let ((document (canvas-document pane)))
@@ -790,6 +857,7 @@
       (t (call-next-method)))))
 
 (defmethod handle-event ((pane excalidraw-canvas) (event button-press-event))
+  (commit-canvas-flowchart pane)
   (when (canvas-text-editing-p pane)
     (cond
       ((member (event-button event) '(2 3))
@@ -866,6 +934,7 @@
     (t (call-next-method))))
 
 (defmethod handle-event ((pane excalidraw-canvas) (event input-focus-out-event))
+  (commit-canvas-flowchart pane)
   (finish-canvas-text-edit pane)
   (cancel-canvas-gesture pane)
   (cancel-canvas-pan pane)
@@ -885,6 +954,13 @@
     (cond
       ((canvas-text-editing-p pane)
        (handle-inline-text-key pane event))
+      ((and (canvas-flowchart-active-p pane) (eq key :escape))
+       (cancel-canvas-flowchart pane))
+      ((and control (not shift) (member key '(:left :right :up :down)))
+       (start-canvas-flowchart
+        pane (case key (:left :left) (:right :right) (:up :up) (otherwise :down))))
+      ((canvas-flowchart-active-p pane)
+       (commit-canvas-flowchart pane))
       ((eq key :escape)
        (if (or (canvas-gesture pane) (canvas-panning-p pane))
            (progn (cancel-canvas-gesture pane) (cancel-canvas-pan pane))
@@ -917,3 +993,9 @@
       ((eql character #\-) (zoom-canvas pane 5/6) t)
       ((eql character #\0) (request-canvas-fit pane) t)
       (t (call-next-method)))))
+
+(defmethod handle-event ((pane excalidraw-canvas) (event key-release-event))
+  (if (and (canvas-flowchart-active-p pane)
+           (member (event-key-name event) '(:control-l :control-r :control)))
+      (commit-canvas-flowchart pane)
+      (call-next-method)))

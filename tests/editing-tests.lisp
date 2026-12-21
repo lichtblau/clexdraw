@@ -281,6 +281,54 @@
                 (clexdraw.core:document-element adjusted "arrow")) "futureBinding") "kept"))))
   t)
 
+(defun test-flowchart-builder ()
+  (let ((document (clexdraw.core:parse-document
+                   (scene-source
+                    "[{\"id\":\"parent\",\"type\":\"rectangle\",\"x\":0,\"y\":0,\"width\":200,\"height\":100,\"backgroundColor\":\"#ff0000\",\"strokeWidth\":4,\"roughness\":2}]"))))
+    (multiple-value-bind (built first-id last-id)
+        (clexdraw.core:build-flowchart document "parent" :right 3)
+      (assert last-id)
+      (assert (= 7 (length (clexdraw.core:document-elements built))))
+      (let ((children (loop for element across (clexdraw.core:document-elements built)
+                            when (and (string= "rectangle" (clexdraw.core:element-type element))
+                                      (not (equal "parent" (clexdraw.core:element-id element))))
+                              collect element)))
+        (assert (= 3 (length children)))
+        (assert (equal first-id (clexdraw.core:element-id (first children))))
+        (assert (equal '(-200 0 200)
+                       (mapcar (lambda (element) (clexdraw.core:element-y element)) children)))
+        (dolist (child children)
+          (assert (= 300 (clexdraw.core:element-x child)))
+          (assert (= 200 (clexdraw.core:element-width child)))
+          (assert (= 100 (clexdraw.core:element-height child)))
+          (assert (string= "#ff0000" (clexdraw.core:element-property child "backgroundColor")))
+          (assert (= 4 (clexdraw.core:element-property child "strokeWidth")))
+          (assert (= 2 (clexdraw.core:element-property child "roughness"))))
+        (let ((arrows (loop for element across (clexdraw.core:document-elements built)
+                            when (string= "arrow" (clexdraw.core:element-type element))
+                              collect element)))
+          (assert (= 3 (length arrows)))
+          (dolist (arrow arrows)
+            (assert (equal "parent"
+                           (clexdraw.core:json-get
+                            (clexdraw.core:element-start-binding arrow) "elementId")))
+            (assert (member (clexdraw.core:json-get
+                             (clexdraw.core:element-end-binding arrow) "elementId")
+                            (mapcar (lambda (child) (clexdraw.core:element-id child)) children)
+                            :test #'string=))))))
+    (dolist (case '((:left -300 0) (:down 0 200) (:up 0 -200)))
+      (destructuring-bind (direction expected-x expected-y) case
+        (multiple-value-bind (built first-id last-id)
+            (clexdraw.core:build-flowchart document "parent" direction 1)
+          (declare (ignore last-id))
+          (let ((child (clexdraw.core:document-element built first-id)))
+            (assert (= expected-x (clexdraw.core:element-x child)))
+            (assert (= expected-y (clexdraw.core:element-y child)))))))
+    (assert (handler-case
+                (progn (clexdraw.core:build-flowchart document "missing" :right 1) nil)
+              (clexdraw.core:scene-error () t))))
+  t)
+
 (defun test-binding-snapping ()
   (let ((document
           (clexdraw.core:parse-document
@@ -527,6 +575,7 @@
   (test-label-clipboard-group-and-stacking)
   (test-embedded-assets-and-deletion-closure)
   (test-noop-edits-and-binding-metadata)
+  (test-flowchart-builder)
   (test-binding-snapping)
   (test-frame-elbow-and-bound-text-edits)
   (test-asset-collision-and-fractional-indices)

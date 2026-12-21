@@ -25,6 +25,7 @@
            #:elbow-element-p #:adjust-linear-endpoint #:adjust-linear-point #:insert-linear-point
            #:reverse-arrow #:set-element-label
            #:create-shape #:create-text #:create-linear #:create-freedraw
+           #:build-flowchart #:flowchart-node-element-p
            #:restyle-elements #:delete-elements #:copy-elements #:paste-elements
            #:group-elements #:ungroup-elements #:reorder-elements
            #:document-history #:make-document-history #:history-document

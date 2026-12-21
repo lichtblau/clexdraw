@@ -7,6 +7,7 @@
                (:file "geometry")
                (:file "binding")
                (:file "editing")
+               (:file "flowchart")
                (:file "history")))
 
 (asdf:defsystem "clexdraw"

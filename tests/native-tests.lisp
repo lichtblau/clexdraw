@@ -426,6 +426,68 @@
       (assert (null (frame-port frame)))))
   t)
 
+(defun test-flowchart-shortcut ()
+  (let ((frame nil)
+        (phase :starting)
+        (completed nil))
+    (labels ((watchdog ()
+               (later (lambda () (error "Native flowchart test timed out in ~S." phase)) 30))
+             (element-count (document)
+               (length (clexdraw.core:document-elements document)))
+             (exercise ()
+               (clexdraw::install-frame-document
+                frame
+                (clexdraw.core:parse-document
+                 "{\"type\":\"excalidraw\",\"version\":2,\"source\":\"flowchart-test\",\"elements\":[{\"id\":\"parent\",\"type\":\"rectangle\",\"x\":0,\"y\":0,\"width\":200,\"height\":100}],\"appState\":{},\"files\":{}}"))
+               (clexdraw::set-canvas-selection (clexdraw::drawing-surface frame) '("parent"))
+               (setf phase :pending)
+               (uiop:run-program
+                '("xdotool" "search" "--onlyvisible" "--name" "^Clexdraw"
+                  "windowfocus" "keydown" "Control_L" "key" "Right" "Right")
+                :output t :error-output t)
+               (wait-until
+                (lambda () (= 5 (element-count (clexdraw::canvas-document
+                                               (clexdraw::drawing-surface frame)))))
+                #'check-pending))
+             (check-pending ()
+               (assert (= 1 (element-count (frame-document frame))))
+               (assert (not (clexdraw.core:history-can-undo-p (clexdraw::frame-history frame))))
+               (let ((first-id (clexdraw::canvas-flowchart-session-first-node-id
+                                (clexdraw::canvas-flowchart (clexdraw::drawing-surface frame)))))
+                 (setf phase :commit)
+                 (uiop:run-program '("xdotool" "keyup" "Control_L") :output t :error-output t)
+                 (wait-until
+                  (lambda () (= 5 (element-count (frame-document frame))))
+                  (lambda () (check-commit first-id)))))
+             (check-commit (first-id)
+               (assert (not (clexdraw::canvas-flowchart-active-p (clexdraw::drawing-surface frame))))
+               (assert (equal (list first-id)
+                              (clexdraw::canvas-selected-ids (clexdraw::drawing-surface frame))))
+               (assert (= -100 (clexdraw.core:element-y
+                                (clexdraw.core:document-element (frame-document frame) first-id))))
+               (assert (clexdraw.core:history-can-undo-p (clexdraw::frame-history frame)))
+               (setf completed t)
+               (exit-frame frame)))
+      (let* ((port (make-instance
+                    'cluim.barium:barium-port
+                    :on-open (lambda (opened-port opened-frame)
+                               (declare (ignore opened-port))
+                               (setf frame opened-frame)
+                               (setf (clexdraw::frame-unsaved-prompt frame)
+                                     (lambda (owner) (declare (ignore owner)) :discard))
+                               (watchdog))
+                    :on-paint (lambda (sheet)
+                                (when (and frame
+                                           (eq sheet (clexdraw::drawing-surface frame))
+                                           (eq phase :starting))
+                                  (setf phase :scheduled)
+                                  (later #'exercise 1/2)))))
+             (returned (clexdraw:start :port port)))
+        (assert (eq frame returned)))
+      (assert completed)
+      (assert (null (frame-port frame)))))
+  t)
+
 (defun test-phase-iii-editing-workflow ()
   (uiop:with-temporary-file (:pathname output-a :stream stream-a :type "excalidraw")
     (close stream-a)
@@ -1084,6 +1146,7 @@
       (test-render-fixture-set)
       (test-navigation-and-presentations)
       (test-clipboard-accelerator-pastes-once)
+      (test-flowchart-shortcut)
       (test-phase-iii-editing-workflow)
       (test-phase-iii-dialogs)
       (test-phase-iv-export-workflow)

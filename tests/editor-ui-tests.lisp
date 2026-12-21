@@ -27,6 +27,11 @@
                                           :sheet pane :key-name key :text text
                                           :modifier-state modifiers)))
 
+(defun canvas-key-release (pane key &optional (modifiers 0) text)
+  (cluim:handle-event pane (make-instance 'cluim:key-release-event
+                                          :sheet pane :key-name key :text text
+                                          :modifier-state modifiers)))
+
 (defun test-gesture-cancel-commit-and-handles ()
   (let* ((frame (make-test-frame
                  (uiop:read-file-string (fixture-pathname "03-text-connectors.excalidraw")
@@ -248,6 +253,85 @@
       (assert (= 200 (aref (aref points 1) 0)))
       (assert (equal "target"
                      (clexdraw.core:json-get (clexdraw.core:element-end-binding arrow) "elementId")))))
+  t)
+
+(defun test-flowchart-keyboard-creation ()
+  (let* ((frame (make-test-frame
+                 (scene-source
+                  "[{\"id\":\"parent\",\"type\":\"rectangle\",\"x\":0,\"y\":0,\"width\":200,\"height\":100,\"backgroundColor\":\"#ff0000\"}]")))
+         (pane (clexdraw::drawing-surface frame)))
+    (set-test-canvas-view pane)
+    (clexdraw::set-canvas-selection pane '("parent"))
+    (labels ((count-elements (document)
+               (length (clexdraw.core:document-elements document)))
+             (undo-count ()
+               (length (clexdraw.core::history-undo-states (clexdraw::frame-history frame))))
+             (children (document)
+               (loop for element across (clexdraw.core:document-elements document)
+                     when (and (string= "rectangle" (clexdraw.core:element-type element))
+                               (not (equal "parent" (clexdraw.core:element-id element))))
+                       collect element)))
+      (canvas-key pane :right cluim:+control-key+)
+      (assert (= 3 (count-elements (clexdraw::canvas-document pane))))
+      (assert (= 1 (count-elements (cluim:frame-document frame))))
+      (canvas-key-release pane :right cluim:+control-key+)
+      (assert (clexdraw::canvas-flowchart-active-p pane))
+      (assert (= 1 (count-elements (cluim:frame-document frame))))
+      (canvas-key pane :right cluim:+control-key+)
+      (assert (= 5 (count-elements (clexdraw::canvas-document pane))))
+      (canvas-key pane :right cluim:+control-key+)
+      (assert (= 7 (count-elements (clexdraw::canvas-document pane))))
+      (assert (= 1 (count-elements (cluim:frame-document frame))))
+      (assert (= 0 (undo-count)))
+      (assert (equal '(-200 0 200)
+                     (mapcar #'clexdraw.core:element-y
+                             (children (clexdraw::canvas-document pane)))))
+      (canvas-key pane :left cluim:+control-key+)
+      (assert (= 3 (count-elements (clexdraw::canvas-document pane))))
+      (let ((child (first (children (clexdraw::canvas-document pane)))))
+        (assert (= -300 (clexdraw.core:element-x child)))
+        (assert (= 0 (clexdraw.core:element-y child))))
+      (canvas-key pane :up cluim:+control-key+)
+      (canvas-key pane :up cluim:+control-key+)
+      (assert (= 5 (count-elements (clexdraw::canvas-document pane))))
+      (assert (= 1 (count-elements (cluim:frame-document frame))))
+      (let ((first-id (clexdraw::canvas-flowchart-session-first-node-id
+                       (clexdraw::canvas-flowchart pane))))
+        (canvas-key-release pane :control-l 0)
+        (assert (= 5 (count-elements (cluim:frame-document frame))))
+        (assert (not (clexdraw::canvas-flowchart-active-p pane)))
+        (assert (equal (list first-id) (clexdraw::canvas-selected-ids pane)))
+        (assert (= -200 (clexdraw.core:element-y
+                         (clexdraw.core:document-element (cluim:frame-document frame) first-id)))))
+      (assert (= 1 (undo-count)))
+      (clexdraw::undo-frame-edit frame)
+      (assert (= 1 (count-elements (cluim:frame-document frame))))
+      (clexdraw::redo-frame-edit frame)
+      (assert (= 5 (count-elements (cluim:frame-document frame))))))
+  (let* ((frame (make-test-frame
+                 (scene-source
+                  "[{\"id\":\"parent\",\"type\":\"rectangle\",\"x\":0,\"y\":0,\"width\":200,\"height\":100}]")))
+         (pane (clexdraw::drawing-surface frame)))
+    (clexdraw::set-canvas-selection pane '("parent"))
+    (canvas-key pane :right cluim:+control-key+)
+    (assert (clexdraw::canvas-flowchart-active-p pane))
+    (canvas-key pane :escape cluim:+control-key+)
+    (assert (not (clexdraw::canvas-flowchart-active-p pane)))
+    (assert (= 1 (length (clexdraw.core:document-elements (cluim:frame-document frame)))))
+    (assert (= 1 (length (clexdraw.core:document-elements (clexdraw::canvas-document pane)))))
+    (assert (not (clexdraw.core:history-can-undo-p (clexdraw::frame-history frame))))
+    (canvas-key pane :right (logior cluim:+control-key+ cluim:+shift-key+))
+    (assert (= 10 (clexdraw.core:element-x
+                   (clexdraw.core:document-element (cluim:frame-document frame) "parent"))))
+    (assert (not (clexdraw::canvas-flowchart-active-p pane))))
+  (let* ((frame (make-test-frame
+                 (scene-source
+                  "[{\"id\":\"locked\",\"type\":\"rectangle\",\"x\":0,\"y\":0,\"width\":100,\"height\":100,\"locked\":true}]")))
+         (pane (clexdraw::drawing-surface frame)))
+    (clexdraw::set-canvas-selection pane '("locked"))
+    (canvas-key pane :right cluim:+control-key+)
+    (assert (not (clexdraw::canvas-flowchart-active-p pane)))
+    (assert (search "locked" (cluim:frame-status-message frame) :test #'char-equal)))
   t)
 
 (defun test-creation-tools-style-and-clipboard-commands ()
@@ -956,6 +1040,7 @@
   (test-gesture-cancel-commit-and-handles)
   (test-linear-waypoint-and-midpoint-editing)
   (test-endpoint-snapping-guides)
+  (test-flowchart-keyboard-creation)
   (test-creation-tools-style-and-clipboard-commands)
   (test-file-lifecycle-and-unsaved-prompts)
   (test-marquee-and-rotation-gesture)

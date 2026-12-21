@@ -166,6 +166,7 @@
     frame))
 
 (defun install-frame-document (frame document &key (saved-p t))
+  (commit-canvas-flowchart (drawing-surface frame))
   (finish-canvas-text-edit (drawing-surface frame))
   (setf (frame-document frame) document
         (frame-history frame) (clexdraw.core:make-document-history document :saved-p saved-p))
@@ -219,6 +220,7 @@
         (otherwise nil))))
 
 (defun new-clexdraw-file (frame)
+  (commit-canvas-flowchart (drawing-surface frame))
   (finish-canvas-text-edit (drawing-surface frame))
   (when (confirm-replacing-document frame)
     (install-frame-document frame (clexdraw.core:make-blank-document))
@@ -234,6 +236,7 @@
       nil)))
 
 (defun open-clexdraw-file (frame)
+  (commit-canvas-flowchart (drawing-surface frame))
   (finish-canvas-text-edit (drawing-surface frame))
   (let* ((current (frame-document frame))
          (default (if current
@@ -256,6 +259,7 @@
        nil))))
 
 (defun save-frame-pathname (frame pathname)
+  (commit-canvas-flowchart (drawing-surface frame))
   (finish-canvas-text-edit (drawing-surface frame))
   (let ((document (frame-document frame)))
     (unless document
@@ -287,6 +291,7 @@
       (t (save-clexdraw-file-as frame)))))
 
 (defun save-clexdraw-file-as (frame)
+  (commit-canvas-flowchart (drawing-surface frame))
   (finish-canvas-text-edit (drawing-surface frame))
   (let* ((document (frame-document frame))
          (default (or (and document (clexdraw.core:document-pathname document))
@@ -321,6 +326,7 @@
               (destroy-pixmap pixmap)))))))
 
 (defun export-frame-pathname (frame format pathname &key (scale 1) (background :drawing))
+  (commit-canvas-flowchart (drawing-surface frame))
   (finish-canvas-text-edit (drawing-surface frame))
   (let ((document (frame-document frame)))
     (unless document
@@ -352,6 +358,7 @@
         (choose-export-options frame format))))
 
 (defun export-clexdraw-document (frame format)
+  (commit-canvas-flowchart (drawing-surface frame))
   (finish-canvas-text-edit (drawing-surface frame))
   (let ((document (frame-document frame)))
     (cond
@@ -419,6 +426,7 @@
       nil)))
 
 (defun set-frame-tool (frame tool)
+  (commit-canvas-flowchart (drawing-surface frame))
   (finish-canvas-text-edit (drawing-surface frame))
   (let ((pane (drawing-surface frame)))
     (cancel-canvas-gesture pane)
@@ -549,6 +557,7 @@
 (defun send-frame-selection-to-back (frame) (reorder-frame-selection frame :back "Sent to back"))
 
 (defun undo-frame-edit (frame)
+  (commit-canvas-flowchart (drawing-surface frame))
   (finish-canvas-text-edit (drawing-surface frame))
   (cancel-canvas-gesture (drawing-surface frame))
   (if (and (frame-history frame) (clexdraw.core:history-can-undo-p (frame-history frame)))
@@ -558,6 +567,7 @@
   frame)
 
 (defun redo-frame-edit (frame)
+  (commit-canvas-flowchart (drawing-surface frame))
   (finish-canvas-text-edit (drawing-surface frame))
   (cancel-canvas-gesture (drawing-surface frame))
   (if (and (frame-history frame) (clexdraw.core:history-can-redo-p (frame-history frame)))
@@ -1310,6 +1320,7 @@
   (values))
 
 (defmethod frame-can-exit-p ((frame clexdraw-frame))
+  (commit-canvas-flowchart (drawing-surface frame))
   (finish-canvas-text-edit (drawing-surface frame))
   (cond
     ((not (frame-dirty-p frame)) t)
